@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-26T07:40:23.145Z",
+  "sourceDirectory": ".",
+  "targetDirectory": "data/legacy/articles",
+  "count": 1,
+  "totalBytes": 10,
+  "files": [
+    {
+      "path": "../../../../../Local/Temp/ktjs-inventory-NukYbk/a.md",
+      "name": "a.md",
+      "size": 10,
+      "encoding": "utf-8",
+      "sha256": "1223fcefccd1ce246319f7fe60ab6b0f4361c1153848813948bb83da30d32c0f",
+      "title": "Original",
+      "lines": 1
+    }
+  ]
+}
