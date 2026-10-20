@@ -27,3 +27,21 @@ export const REQUIRED_FIELDS = Object.freeze([
   'originalSha256',
   'capturedAt',
 ]);
+
+/** All permitted top-level properties of a sidecar record. */
+export const ALLOWED_FIELDS = Object.freeze([
+  ...REQUIRED_FIELDS,
+  'reviewedAt',
+  'notes',
+]);
+
+/** Deep-freeze a plain JSON value so loaded rules cannot be mutated accidentally. */
+function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
+/** Validate the shape of a loaded rules document. */
