@@ -14,3 +14,17 @@ export {
   findSourceRule,
   classifyText,
 } from './rules.mjs';
+
+export {
+  SCHEMA_VERSION,
+  ID_PATTERN,
+  ORIGINAL_PATH_PATTERN,
+  SHA256_PATTERN,
+  DATE_PATTERN,
+  parseCalendarDate,
+  isIsoDateLike,
+  validateMetadata,
+  validateMetadataCollection,
+  validateSidecarFile,
+  buildSidecarFromInventory,
+} from './validator.mjs';
