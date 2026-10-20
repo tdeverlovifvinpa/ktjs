@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-10-24",
+  "dateFormat": "YYYY-MM-DD",
+  "enums": {
+    "sources": ["douyin", "baidu", "weixin", "forum", "manual", "unknown"],
+    "categories": ["gambling-promo", "financial-risk", "informational", "other"],
+    "riskTags": [
+      "illegal-lottery",
+      "gambling",
+      "promised-return",
+      "phishing-link",
+      "external-domain",
+      "misleading-media",
+      "spam"
+    ],
+    "reviewStatuses": ["pending", "in-review", "approved", "rejected", "quarantined"]
+  },
+  "limits": {
+    "titleMaxLength": 200,
+    "notesMaxLength": 2000,
+    "maxRiskTags": 10
+  },
+  "sourceRules": [
+    {
+      "source": "douyin",
+      "defaultCategory": "gambling-promo",
+      "defaultReviewStatus": "quarantined",
+      "defaultRiskTags": ["spam"],
+      "manualReviewRequired": true
+    },
+    {
+      "source": "manual",
+      "defaultCategory": "other",
+      "defaultReviewStatus": "pending",
+      "defaultRiskTags": [],
+      "manualReviewRequired": false
+    },
+    {
+      "source": "unknown",
+      "defaultCategory": "other",
+      "defaultReviewStatus": "pending",
+      "defaultRiskTags": [],
+      "manualReviewRequired": true
+    }
+  ],
+  "classificationRules": [
+    {
+      "id": "illegal-lottery-promotion",
+      "category": "gambling-promo",
+      "riskTags": ["illegal-lottery", "gambling", "spam"],
+      "reviewStatus": "quarantined",
+      "patterns": ["彩票", "快3", "大小单双", "倍投", "回血计划", "导师带赚", "包赚包赔"]
+    },
+    {
+      "id": "promised-return-promo",
+      "category": "financial-risk",
+      "riskTags": ["promised-return", "misleading-media"],
+      "reviewStatus": "in-review",
+      "patterns": ["稳赚", "两期必中", "胜率", "轻松上岸", "返利"]
+    },
+    {
+      "id": "external-link-promo",
+      "category": "financial-risk",
+      "riskTags": ["external-domain", "phishing-link"],
+      "reviewStatus": "quarantined",
+      "patterns": ["http://", "https://", "点击注册", "点击开户", "网址复制"]
+    }
+  ]
+}
