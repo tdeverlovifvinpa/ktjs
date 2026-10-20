@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ktjs.local/schemas/article.schema.json",
+  "title": "Article Sidecar Metadata",
+  "description": "Read-only sidecar metadata describing one archived legacy Markdown article. Sidecars live in data/metadata/ and never modify data/legacy/articles/.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "title",
+    "source",
+    "category",
+    "riskTags",
+    "reviewStatus",
+    "originalPath",
+    "originalSha256",
+    "capturedAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "description": "Version of the sidecar metadata format.",
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "description": "Stable, unique identifier for this article metadata record.",
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{2,127}$"
+    },
+    "title": {
+      "description": "Human-readable article title (copied from the inventory, not rewritten).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "source": {
+      "description": "Origin of the article; must be listed in config/content-rules.json enums.sources.",
+      "type": "string",
+      "enum": ["douyin", "baidu", "weixin", "forum", "manual", "unknown"]
+    },
+    "category": {
+      "description": "Content category; must be listed in config/content-rules.json enums.categories.",
+      "type": "string",
+      "enum": ["gambling-promo", "financial-risk", "informational", "other"]
+    },
+    "riskTags": {
+      "description": "Unique risk labels assigned to the article; each must be in enums.riskTags.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "enum": [
+          "illegal-lottery",
+          "gambling",
+          "promised-return",
+          "phishing-link",
+          "external-domain",
+          "misleading-media",
+          "spam"
+        ]
+      }
+    },
+    "reviewStatus": {
+      "description": "Human review state; must be listed in enums.reviewStatuses.",
+      "type": "string",
+      "enum": ["pending", "in-review", "approved", "rejected", "quarantined"]
+    },
+    "originalPath": {
+      "description": "POSIX-style relative path to the untouched legacy Markdown file.",
+      "type": "string",
+      "pattern": "^data/legacy/articles/[^/\\\\]+\\.md$"
+    },
+    "originalSha256": {
+      "description": "Lowercase SHA-256 of the original file bytes.",
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "capturedAt": {
+      "description": "Calendar date (YYYY-MM-DD) when the metadata was captured.",
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "reviewedAt": {
+      "description": "Optional calendar date (YYYY-MM-DD) of the last review; must not precede capturedAt.",
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "notes": {
+      "description": "Optional reviewer notes; never written back into the article.",
+      "type": "string",
+      "maxLength": 2000
+    }
+  }
+}
