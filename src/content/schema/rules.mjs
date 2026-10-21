@@ -45,3 +45,29 @@ function deepFreeze(value) {
 }
 
 /** Validate the shape of a loaded rules document. */
+export function assertValidRules(rules) {
+  if (!rules || typeof rules !== 'object' || Array.isArray(rules)) {
+    throw new TypeError('content rules must be an object');
+  }
+  if (rules.schemaVersion !== 1) {
+    throw new Error('content rules schemaVersion must be 1');
+  }
+  if (!rules.enums || typeof rules.enums !== 'object') {
+    throw new Error('content rules missing enums');
+  }
+  for (const key of ['sources', 'categories', 'riskTags', 'reviewStatuses']) {
+    const values = rules.enums[key];
+    if (!Array.isArray(values) || values.length === 0 || values.some((v) => typeof v !== 'string' || !v.trim())) {
+      throw new Error(`content rules enums.${key} must be a non-empty string array`);
+    }
+    if (new Set(values).size !== values.length) {
+      throw new Error(`content rules enums.${key} contains duplicates`);
+    }
+  }
+  for (const key of ['sourceRules', 'classificationRules']) {
+    if (!Array.isArray(rules[key])) throw new Error(`content rules ${key} must be an array`);
+  }
+  return rules;
+}
+
+/** Load and validate rules from disk. */
