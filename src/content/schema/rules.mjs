@@ -71,3 +71,31 @@ export function assertValidRules(rules) {
 }
 
 /** Load and validate rules from disk. */
+export async function loadContentRules(filePath = DEFAULT_RULES_PATH) {
+  const raw = await readFile(filePath, 'utf8');
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`invalid content rules JSON at ${filePath}: ${err.message}`, { cause: err });
+  }
+  return deepFreeze(assertValidRules(parsed));
+}
+
+/** Synchronous variant for callers that already hold a parsed rules object. */
+export function resolveRules(rules) {
+  return rules ? assertValidRules(rules) : null;
+}
+
+/** Build a Set-based enum lookup from rules, falling back to JSON Schema enums. */
+export function enumSets(rules) {
+  if (rules) {
+    return {
+      sources: new Set(rules.enums.sources),
+      categories: new Set(rules.enums.categories),
+      riskTags: new Set(rules.enums.riskTags),
+      reviewStatuses: new Set(rules.enums.reviewStatuses),
+    };
+  }
+  return null;
+}
