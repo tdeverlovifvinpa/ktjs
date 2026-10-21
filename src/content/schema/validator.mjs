@@ -238,3 +238,55 @@ export function validateMetadataCollection(records, options = {}) {
 
   return { valid: issues.length === 0, issues, entries };
 }
+
+/**
+ * Load a JSON sidecar file and validate it against rules loaded from disk.
+ * Returns a structured result; I/O or JSON errors are reported as issues.
+ */
+export async function validateSidecarFile(filePath, options = {}) {
+  try {
+    const raw = await readFile(filePath, 'utf8');
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      return {
+        valid: false,
+        issues: [makeIssue('INVALID_JSON', '$', `invalid JSON: ${err.message}`)],
+      };
+    }
+    const rules = options.rules ?? (await loadContentRules(options.rulesPath ?? DEFAULT_RULES_PATH));
+    return validateMetadata(parsed, { ...options, rules });
+  } catch (err) {
+    return {
+      valid: false,
+      issues: [makeIssue('IO_ERROR', '$', err instanceof Error ? err.message : String(err))],
+    };
+  }
+}
+
+/** Build a valid sidecar record from an inventory entry without touching the article. */
+export function buildSidecarFromInventory(entry, overrides = {}, options = {}) {
+  const rules = resolveRules(options.rules);
+  const name = entry?.name;
+  if (typeof name !== 'string' || !name.toLowerCase().endsWith('.md')) {
+    throw new TypeError('inventory entry must have a .md name');
+  }
+  const stem = path.basename(name, '.md');
+  const id = overrides.id ?? `legacy-${stem.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'article'}`;
+  const now = options.capturedAt ?? (rules?.updatedAt ?? new Date().toISOString().slice(0, 10));
+  const record = {
+    schemaVersion: SCHEMA_VERSION,
+    id,
+    title: entry.title ?? stem,
+    source: 'unknown',
+    category: 'other',
+    riskTags: [],
+    reviewStatus: 'pending',
+    originalPath: `data/legacy/articles/${name}`,
+    originalSha256: entry.sha256,
+    capturedAt: now,
+    ...overrides,
+  };
+  return record;
+}
