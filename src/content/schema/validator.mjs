@@ -56,3 +56,123 @@ export function isIsoDateLike(value) {
 function makeIssue(code, fieldPath, message, extra = {}) {
   return { code, path: fieldPath, message, ...extra };
 }
+
+/** Validate a single sidecar metadata object against the rules/schema. */
+export function validateMetadata(record, options = {}) {
+  const rules = resolveRules(options.rules);
+  const sets = enumSets(rules);
+  const limits = rules?.limits ?? {};
+  const titleMax = limits.titleMaxLength ?? 200;
+  const notesMax = limits.notesMaxLength ?? 2000;
+  const maxRiskTags = limits.maxRiskTags ?? 10;
+  const issues = [];
+
+  if (!record || typeof record !== 'object' || Array.isArray(record)) {
+    return {
+      valid: false,
+      issues: [makeIssue('NOT_AN_OBJECT', '$', 'metadata record must be a JSON object')],
+    };
+  }
+
+  for (const field of Object.keys(record)) {
+    if (!ALLOWED_FIELDS.includes(field)) {
+      issues.push(makeIssue('UNKNOWN_FIELD', field, `unknown field: ${field}`));
+    }
+  }
+  for (const field of REQUIRED_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(record, field) || record[field] === undefined || record[field] === null) {
+      issues.push(makeIssue('MISSING_METADATA', field, `missing required field: ${field}`));
+    }
+  }
+  // Continue checking present fields so callers receive a complete issue report.
+
+  if (record.schemaVersion !== undefined && record.schemaVersion !== null) {
+    if (!Number.isInteger(record.schemaVersion) || record.schemaVersion !== SCHEMA_VERSION) {
+      issues.push(makeIssue('INVALID_SCHEMA_VERSION', 'schemaVersion', `schemaVersion must be ${SCHEMA_VERSION}`));
+    }
+  }
+
+  if (record.id !== undefined && record.id !== null) {
+    if (typeof record.id !== 'string' || !ID_PATTERN.test(record.id)) {
+      issues.push(makeIssue('INVALID_ID', 'id', 'id must match ^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$'));
+    }
+  }
+
+  if (record.title !== undefined && record.title !== null) {
+    if (typeof record.title !== 'string' || record.title.trim().length === 0) {
+      issues.push(makeIssue('INVALID_TITLE', 'title', 'title must be a non-empty string'));
+    } else if (record.title.length > titleMax) {
+      issues.push(makeIssue('INVALID_TITLE', 'title', `title must be at most ${titleMax} characters`));
+    }
+  }
+
+  const enumChecks = [
+    ['source', 'sources', 'INVALID_ENUM'],
+    ['category', 'categories', 'INVALID_ENUM'],
+    ['reviewStatus', 'reviewStatuses', 'INVALID_ENUM'],
+  ];
+  for (const [field, setKey, code] of enumChecks) {
+    const value = record[field];
+    if (value === undefined || value === null) continue;
+    const allowed = sets ? sets[setKey] : new Set(loadSchemaEnums()[`${field}Enums`]);
+    if (typeof value !== 'string' || !allowed.has(value)) {
+      issues.push(makeIssue(code, field, `invalid ${field}: ${String(value)}`, { allowed: [...allowed] }));
+    }
+  }
+
+  if (record.riskTags !== undefined && record.riskTags !== null) {
+    if (!Array.isArray(record.riskTags)) {
+      issues.push(makeIssue('INVALID_RISK_TAGS', 'riskTags', 'riskTags must be an array'));
+    } else {
+      const allowedTags = sets ? sets.riskTags : new Set(loadSchemaEnums().riskTags);
+      const seen = new Set();
+      if (record.riskTags.length > maxRiskTags) {
+        issues.push(makeIssue('INVALID_RISK_TAGS', 'riskTags', `riskTags must contain at most ${maxRiskTags} entries`));
+      }
+      record.riskTags.forEach((tag, index) => {
+        const fieldPath = `riskTags[${index}]`;
+        if (typeof tag !== 'string' || !allowedTags.has(tag)) {
+          issues.push(makeIssue('INVALID_ENUM', fieldPath, `invalid risk tag: ${String(tag)}`, { allowed: [...allowedTags] }));
+        } else if (seen.has(tag)) {
+          issues.push(makeIssue('DUPLICATE_RISK_TAG', fieldPath, `duplicate risk tag: ${tag}`));
+        }
+        seen.add(tag);
+      });
+    }
+  }
+
+  if (record.originalPath !== undefined && record.originalPath !== null) {
+    if (typeof record.originalPath !== 'string' || !ORIGINAL_PATH_PATTERN.test(record.originalPath)) {
+      issues.push(makeIssue('INVALID_ORIGINAL_PATH', 'originalPath', 'originalPath must be data/legacy/articles/<name>.md'));
+    }
+  }
+
+  if (record.originalSha256 !== undefined && record.originalSha256 !== null) {
+    if (typeof record.originalSha256 !== 'string' || !SHA256_PATTERN.test(record.originalSha256)) {
+      issues.push(makeIssue('INVALID_SHA256', 'originalSha256', 'originalSha256 must be a lowercase 64-char hex SHA-256'));
+    }
+  }
+
+  const captured = parseCalendarDate(record.capturedAt);
+  if (record.capturedAt !== undefined && record.capturedAt !== null && !captured) {
+    issues.push(makeIssue('INVALID_DATE', 'capturedAt', `invalid date: ${String(record.capturedAt)} (expected valid YYYY-MM-DD)`));
+  }
+  if (record.reviewedAt !== undefined && record.reviewedAt !== null) {
+    const reviewed = parseCalendarDate(record.reviewedAt);
+    if (!reviewed) {
+      issues.push(makeIssue('INVALID_DATE', 'reviewedAt', `invalid date: ${String(record.reviewedAt)} (expected valid YYYY-MM-DD)`));
+    } else if (captured && reviewed.getTime() < captured.getTime()) {
+      issues.push(makeIssue('INVALID_DATE', 'reviewedAt', 'reviewedAt must not precede capturedAt'));
+    }
+  }
+
+  if (record.notes !== undefined && record.notes !== null) {
+    if (typeof record.notes !== 'string') {
+      issues.push(makeIssue('INVALID_NOTES', 'notes', 'notes must be a string'));
+    } else if (record.notes.length > notesMax) {
+      issues.push(makeIssue('INVALID_NOTES', 'notes', `notes must be at most ${notesMax} characters`));
+    }
+  }
+
+  return { valid: issues.length === 0, issues };
+}
