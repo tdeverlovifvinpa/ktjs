@@ -99,3 +99,27 @@ export function enumSets(rules) {
   }
   return null;
 }
+
+/** Find the source rule matching a given source value, if any. */
+export function findSourceRule(rules, source) {
+  return rules?.sourceRules?.find((r) => r.source === source) ?? null;
+}
+
+/**
+ * Suggest a category, risk tags, and review status from article text.
+ * Used only to propose sidecar values; never rewrites the article file.
+ */
+export function classifyText(rules, text) {
+  const body = typeof text === 'string' ? text : '';
+  for (const rule of rules?.classificationRules ?? []) {
+    if (rule.patterns.some((pattern) => body.includes(pattern))) {
+      return {
+        ruleId: rule.id,
+        category: rule.category,
+        riskTags: [...rule.riskTags],
+        reviewStatus: rule.reviewStatus,
+      };
+    }
+  }
+  return null;
+}
