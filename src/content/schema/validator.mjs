@@ -189,3 +189,52 @@ function loadSchemaEnums() {
   };
   return cachedSchemaEnums;
 }
+
+// Minimal synchronous read used only when no rules file is supplied.
+function requireRead(file) {
+  return readFileSync(file, 'utf8');
+}
+
+/**
+ * Validate a collection of sidecar metadata records, including cross-record
+ * duplicate ID and duplicate originalPath checks.
+ */
+export function validateMetadataCollection(records, options = {}) {
+  if (!Array.isArray(records)) {
+    return {
+      valid: false,
+      issues: [makeIssue('NOT_AN_ARRAY', '$', 'metadata collection must be an array')],
+    };
+  }
+  const issues = [];
+  const seenIds = new Map();
+  const seenPaths = new Map();
+  const entries = [];
+
+  records.forEach((record, index) => {
+    const fieldPath = `[${index}]`;
+    const result = validateMetadata(record, options);
+    for (const issue of result.issues) {
+      issues.push({ ...issue, path: issue.path === '$' ? fieldPath : `${fieldPath}.${issue.path}` });
+    }
+    if (record && typeof record === 'object' && !Array.isArray(record)) {
+      if (typeof record.id === 'string') {
+        if (seenIds.has(record.id)) {
+          issues.push(makeIssue('DUPLICATE_ID', `${fieldPath}.id`, `duplicate id: ${record.id}`, { firstIndex: seenIds.get(record.id) }));
+        } else {
+          seenIds.set(record.id, index);
+        }
+      }
+      if (typeof record.originalPath === 'string') {
+        if (seenPaths.has(record.originalPath)) {
+          issues.push(makeIssue('DUPLICATE_PATH', `${fieldPath}.originalPath`, `duplicate originalPath: ${record.originalPath}`, { firstIndex: seenPaths.get(record.originalPath) }));
+        } else {
+          seenPaths.set(record.originalPath, index);
+        }
+      }
+    }
+    entries.push({ index, valid: result.valid, issues: result.issues });
+  });
+
+  return { valid: issues.length === 0, issues, entries };
+}
