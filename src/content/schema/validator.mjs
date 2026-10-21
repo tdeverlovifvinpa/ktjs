@@ -176,3 +176,16 @@ export function validateMetadata(record, options = {}) {
 
   return { valid: issues.length === 0, issues };
 }
+
+let cachedSchemaEnums = null;
+function loadSchemaEnums() {
+  if (cachedSchemaEnums) return cachedSchemaEnums;
+  const schema = JSON.parse(requireRead(DEFAULT_SCHEMA_PATH));
+  cachedSchemaEnums = {
+    sourceEnums: schema.properties.source.enum,
+    categoryEnums: schema.properties.category.enum,
+    reviewStatusEnums: schema.properties.reviewStatus.enum,
+    riskTags: schema.properties.riskTags.items.enum,
+  };
+  return cachedSchemaEnums;
+}
