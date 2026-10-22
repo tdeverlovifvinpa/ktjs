@@ -133,3 +133,51 @@ test('validateMetadata rejects invalid enums, duplicate tags, and unknown fields
   assert.deepEqual(byPath('riskTags[2]'), ['DUPLICATE_RISK_TAG']);
   assert.deepEqual(byPath('notes'), ['INVALID_NOTES']);
 });
+
+test('validateMetadata enforces id, path, hash, and date constraints', async () => {
+  const rules = await loadContentRules();
+  const result = validateMetadata(sampleRecord({
+    schemaVersion: 2,
+    id: '!bad',
+    originalPath: '../outside.md',
+    originalSha256: 'ABCDEF',
+    capturedAt: '2026-02-30',
+    reviewedAt: '2026-01-01',
+  }), { rules });
+  assert.equal(result.valid, false);
+  assert.deepEqual(result.issues.map((i) => i.code), [
+    'INVALID_SCHEMA_VERSION',
+    'INVALID_ID',
+    'INVALID_ORIGINAL_PATH',
+    'INVALID_SHA256',
+    'INVALID_DATE',
+  ]);
+  assert.equal(result.issues[4].path, 'capturedAt');
+
+  const reversed = validateMetadata(sampleRecord({
+    capturedAt: '2026-10-24',
+    reviewedAt: '2026-01-01',
+  }), { rules });
+  assert.equal(reversed.valid, false);
+  assert.deepEqual(reversed.issues.map((i) => [i.code, i.path]), [['INVALID_DATE', 'reviewedAt']]);
+});
+
+test('validateMetadata works without explicit rules by falling back to JSON Schema enums', () => {
+  assert.equal(validateMetadata(sampleRecord()).valid, true);
+  assert.ok(validateMetadata(sampleRecord({ source: 'weibo' })).issues.some((i) => i.code === 'INVALID_ENUM'));
+});
+
+test('validateMetadataCollection detects duplicate IDs and duplicate original paths', async () => {
+  const rules = await loadContentRules();
+  const a = sampleRecord();
+  const b = sampleRecord({ id: 'legacy-article-0002', originalSha256: SHA_B });
+  const result = validateMetadataCollection([a, b, { ...a }, { ...b, id: 'legacy-article-0003' }], { rules });
+  assert.equal(result.valid, false);
+  const dupIds = result.issues.filter((i) => i.code === 'DUPLICATE_ID');
+  const dupPaths = result.issues.filter((i) => i.code === 'DUPLICATE_PATH');
+  assert.equal(dupIds.length, 1);
+  assert.equal(dupIds[0].firstIndex, 0);
+  assert.equal(dupPaths.length, 2);
+  assert.equal(result.entries.length, 4);
+  assert.equal(validateMetadataCollection('not-array').valid, false);
+});
