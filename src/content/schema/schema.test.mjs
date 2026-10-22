@@ -79,3 +79,57 @@ test('findSourceRule and classifyText use configurable rules', async () => {
   assert.deepEqual(guess.riskTags, ['illegal-lottery', 'gambling', 'spam']);
   assert.equal(classifyText(rules, '普通科普文章'), null);
 });
+
+test('parseCalendarDate and isIsoDateLike reject impossible calendar dates', () => {
+  assert.ok(parseCalendarDate('2026-10-24') instanceof Date);
+  assert.ok(parseCalendarDate('2024-02-29') instanceof Date);
+  assert.equal(parseCalendarDate('2026-02-29'), null);
+  assert.equal(parseCalendarDate('2026-02-30'), null);
+  assert.equal(parseCalendarDate('2026-13-01'), null);
+  assert.equal(parseCalendarDate('2026-00-10'), null);
+  assert.equal(parseCalendarDate('2026-1-01'), null);
+  assert.equal(parseCalendarDate('2026/10/24'), null);
+  assert.equal(parseCalendarDate(123), null);
+  assert.equal(isIsoDateLike('2026-10-24'), true);
+  assert.equal(isIsoDateLike('2026-12-26T07:40:23.145Z'), true);
+  assert.equal(isIsoDateLike('2026-02-30'), false);
+  assert.equal(isIsoDateLike('not-a-date'), false);
+});
+
+test('validateMetadata accepts a complete valid sidecar', async () => {
+  const rules = await loadContentRules();
+  const result = validateMetadata(sampleRecord(), { rules });
+  assert.deepEqual(result, { valid: true, issues: [] });
+});
+
+test('validateMetadata reports every missing required field and unknown field', async () => {
+  const rules = await loadContentRules();
+  const result = validateMetadata({ title: '仅有标题', extra: true }, { rules });
+  assert.equal(result.valid, false);
+  const codes = result.issues.map((i) => i.code);
+  for (const field of REQUIRED_FIELDS) {
+    if (field === 'title') continue;
+    assert.ok(codes.includes('MISSING_METADATA'), 'missing metadata code expected');
+    assert.ok(result.issues.some((i) => i.code === 'MISSING_METADATA' && i.path === field), `missing ${field}`);
+  }
+  assert.ok(result.issues.some((i) => i.code === 'UNKNOWN_FIELD' && i.path === 'extra'));
+});
+
+test('validateMetadata rejects invalid enums, duplicate tags, and unknown fields', async () => {
+  const rules = await loadContentRules();
+  const result = validateMetadata(sampleRecord({
+    source: 'weibo',
+    category: 'gambling',
+    reviewStatus: 'done',
+    riskTags: ['illegal-lottery', 'made-up-tag', 'illegal-lottery'],
+    notes: 'x'.repeat(2001),
+  }), { rules });
+  assert.equal(result.valid, false);
+  const byPath = (p) => result.issues.filter((i) => i.path === p).map((i) => i.code);
+  assert.deepEqual(byPath('source'), ['INVALID_ENUM']);
+  assert.deepEqual(byPath('category'), ['INVALID_ENUM']);
+  assert.deepEqual(byPath('reviewStatus'), ['INVALID_ENUM']);
+  assert.deepEqual(byPath('riskTags[1]'), ['INVALID_ENUM']);
+  assert.deepEqual(byPath('riskTags[2]'), ['DUPLICATE_RISK_TAG']);
+  assert.deepEqual(byPath('notes'), ['INVALID_NOTES']);
+});
