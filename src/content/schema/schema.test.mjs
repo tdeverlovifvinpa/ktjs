@@ -181,3 +181,40 @@ test('validateMetadataCollection detects duplicate IDs and duplicate original pa
   assert.equal(result.entries.length, 4);
   assert.equal(validateMetadataCollection('not-array').valid, false);
 });
+
+test('validateSidecarFile reports invalid JSON and validates file content', async () => {
+  const dir = await tmp();
+  try {
+    const badJson = path.join(dir, 'bad.json');
+    await writeFile(badJson, '{oops', 'utf8');
+    const bad = await validateSidecarFile(badJson);
+    assert.equal(bad.valid, false);
+    assert.equal(bad.issues[0].code, 'INVALID_JSON');
+
+    const validFile = path.join(dir, 'good.json');
+    await writeFile(validFile, JSON.stringify(sampleRecord()), 'utf8');
+    assert.equal((await validateSidecarFile(validFile)).valid, true);
+
+    const missing = await validateSidecarFile(path.join(dir, 'missing.json'));
+    assert.equal(missing.issues[0].code, 'IO_ERROR');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('buildSidecarFromInventory creates a valid sidecar without modifying the article', async () => {
+  const rules = await loadContentRules();
+  const sidecar = buildSidecarFromInventory({
+    name: '2026 抖音经验辑要.md',
+    title: '2026 抖音经验辑要',
+    sha256: SHA_A,
+  }, { source: 'douyin', category: 'gambling-promo', riskTags: ['spam'], reviewStatus: 'quarantined' }, {
+    rules,
+    capturedAt: '2026-10-24',
+  });
+  assert.equal(sidecar.originalPath, 'data/legacy/articles/2026 抖音经验辑要.md');
+  assert.equal(sidecar.originalSha256, SHA_A);
+  assert.equal(sidecar.capturedAt, '2026-10-24');
+  assert.equal(validateMetadata(sidecar, { rules }).valid, true);
+  assert.throws(() => buildSidecarFromInventory({ name: 'notes.txt' }), TypeError);
+});
