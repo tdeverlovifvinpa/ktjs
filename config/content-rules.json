@@ -21,6 +21,14 @@
     "notesMaxLength": 2000,
     "maxRiskTags": 10
   },
+  "parsing": {
+    "maxFilenameChars": 180,
+    "maxFilenameBytes": 512,
+    "maxFileBytes": 8388608,
+    "canonicalSeparator": "--",
+    "toleratedSeparators": ["——", "–", "—"],
+    "normalizedCharacters": ["utf-8-bom", "full-width-ascii", "nbsp", "ideographic-space", "zero-width", "crlf"]
+  },
   "sourceRules": [
     {
       "source": "douyin",
