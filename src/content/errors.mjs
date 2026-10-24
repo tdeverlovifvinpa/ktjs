@@ -52,3 +52,57 @@ export function resolveParsingLimits(rules) {
     titleMaxLength: rules?.limits?.titleMaxLength ?? parsing.titleMaxLength ?? DEFAULT_LIMITS.titleMaxLength,
   };
 }
+
+/**
+ * Error raised by any pipeline layer. Diagnostic metadata is always present
+ * and JSON-serializable.
+ */
+export class ContentError extends Error {
+  /**
+   * @param {object} options
+   * @param {string} options.code One of CONTENT_ERROR_CODES
+   * @param {'loader'|'parser'|'normalizer'} options.stage
+   * @param {string} options.message Human-readable description
+   * @param {object} [options.details]
+   */
+  constructor({ code, stage, message, file = null, offset = null, line = null, column = null, hint = null, details = {} }) {
+    super(message);
+    this.name = 'ContentError';
+    this.code = code;
+    this.stage = stage;
+    this.file = file;
+    this.offset = offset;
+    this.line = line;
+    this.column = column;
+    this.hint = hint;
+    this.details = { ...details };
+  }
+
+  /** Position label such as "line 3, column 12" when location is known. */
+  get location() {
+    if (this.line === null && this.offset === null) return null;
+    const parts = [];
+    if (this.line !== null) {
+      parts.push(`line ${this.line}`);
+      if (this.column !== null) parts.push(`column ${this.column}`);
+    }
+    if (this.offset !== null) parts.push(`byte ${this.offset}`);
+    return parts.join(', ');
+  }
+
+  /** Stable JSON representation for CLI reports and tests. */
+  toJSON() {
+    return {
+      code: this.code,
+      stage: this.stage,
+      message: this.message,
+      file: this.file,
+      offset: this.offset,
+      line: this.line,
+      column: this.column,
+      location: this.location,
+      hint: this.hint,
+      details: this.details,
+    };
+  }
+}
