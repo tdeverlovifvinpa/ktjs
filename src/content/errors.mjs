@@ -116,3 +116,16 @@ export function isContentError(value) {
     typeof value.stage === 'string'
   );
 }
+
+/** Convert arbitrary thrown values into a structured loader READ_FAILED error. */
+export function toContentError(err, { stage = 'loader', file = null, code = 'READ_FAILED' } = {}) {
+  if (isContentError(err)) return err;
+  return new ContentError({
+    code,
+    stage,
+    file,
+    message: err instanceof Error ? err.message : String(err),
+    hint: '检查文件权限与磁盘状态后重试',
+    details: { cause: err instanceof Error ? err.name : 'unknown' },
+  });
+}
