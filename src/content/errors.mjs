@@ -106,3 +106,13 @@ export class ContentError extends Error {
     };
   }
 }
+
+/** Type guard for structured content errors. */
+export function isContentError(value) {
+  return value instanceof ContentError || (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    typeof value.code === 'string' &&
+    typeof value.stage === 'string'
+  );
+}
