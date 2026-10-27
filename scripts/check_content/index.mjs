@@ -22,3 +22,51 @@ export const ROOT = path.resolve(__dirname, '..', '..');
 export const DEFAULT_TARGET = path.join(ROOT, 'data', 'legacy', 'articles');
 
 /** Parse CLI arguments into a deterministic options object. */
+export function parseArgs(argv = []) {
+  const options = {
+    dir: DEFAULT_TARGET,
+    files: null,
+    format: 'json',
+    limit: null,
+    strict: false,
+    help: false,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--help' || arg === '-h') options.help = true;
+    else if (arg === '--format') options.format = argv[++i] ?? 'json';
+    else if (arg === '--dir') options.dir = path.resolve(argv[++i] ?? DEFAULT_TARGET);
+    else if (arg === '--limit') {
+      const value = Number(argv[++i]);
+      if (!Number.isInteger(value) || value < 0) {
+        throw new ContentError({
+          code: 'AMBIGUOUS_SEPARATOR',
+          stage: 'parser',
+          message: '--limit 需要非负整数',
+          hint: '例如 --limit 20',
+        });
+      }
+      options.limit = value;
+    } else if (arg === '--strict') options.strict = true;
+    else if (arg === '--file') {
+      options.files = options.files ?? [];
+      options.files.push(argv[++i]);
+    } else {
+      throw new ContentError({
+        code: 'INVALID_FILENAME_CHARS',
+        stage: 'parser',
+        message: `未知参数: ${arg}`,
+        hint: '使用 --help 查看可用参数',
+      });
+    }
+  }
+  if (options.format !== 'json' && options.format !== 'text') {
+    throw new ContentError({
+      code: 'AMBIGUOUS_SEPARATOR',
+      stage: 'parser',
+      message: `不支持的输出格式: ${options.format}`,
+      hint: '仅支持 json 或 text',
+    });
+  }
+  return options;
+}
