@@ -94,3 +94,46 @@ export async function listTargets(dir) {
  * Check every selected file and return a structured report.
  * Diagnostics never throw; each file's failure is captured as a ContentError JSON object.
  */
+export async function checkContent(options = {}) {
+  const rules = options.rules ?? (await loadContentRules());
+  const dir = options.dir ?? DEFAULT_TARGET;
+  const targets = options.files ?? (await listTargets(dir));
+  const selected = options.limit === null || options.limit === undefined
+    ? targets
+    : targets.slice(0, options.limit);
+
+  const articles = [];
+  const errors = [];
+  let normalizedCount = 0;
+
+  for (const name of selected) {
+    const abs = path.isAbsolute(name) ? name : path.join(dir, name);
+    try {
+      const result = await processFile(abs, { rules });
+      articles.push(result);
+      if (result.changes.length > 0) normalizedCount += 1;
+    } catch (err) {
+      const e = isContentError(err)
+        ? err
+        : new ContentError({
+            code: 'READ_FAILED',
+            stage: 'loader',
+            file: path.basename(abs),
+            message: err instanceof Error ? err.message : String(err),
+          });
+      errors.push({ file: path.basename(abs), ...e.toJSON() });
+    }
+  }
+
+  return {
+    schemaVersion: 1,
+    checkedAt: new Date().toISOString(),
+    directory: dir,
+    total: selected.length,
+    valid: articles.length,
+    normalized: normalizedCount,
+    failed: errors.length,
+    articles,
+    errors,
+  };
+}
