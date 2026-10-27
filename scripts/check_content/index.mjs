@@ -70,3 +70,27 @@ export function parseArgs(argv = []) {
   }
   return options;
 }
+
+/** Collect target .md filenames in deterministic order. */
+export async function listTargets(dir) {
+  const info = await stat(dir).catch(() => null);
+  if (!info || !info.isDirectory()) {
+    throw new ContentError({
+      code: 'FILE_NOT_FOUND',
+      stage: 'loader',
+      file: path.basename(dir),
+      message: `目标目录不存在: ${dir}`,
+      hint: '使用 --dir 指定包含 .md 文件的目录',
+    });
+  }
+  const entries = await readdir(dir, { withFileTypes: true });
+  return entries
+    .filter((e) => e.isFile() && e.name.toLowerCase().endsWith('.md'))
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+}
+
+/**
+ * Check every selected file and return a structured report.
+ * Diagnostics never throw; each file's failure is captured as a ContentError JSON object.
+ */
