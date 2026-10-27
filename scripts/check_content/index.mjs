@@ -137,3 +137,34 @@ export async function checkContent(options = {}) {
     errors,
   };
 }
+
+/** Render a check report as JSON or human-readable lines. */
+export function formatReport(report, format = 'json') {
+  if (format === 'text') {
+    const lines = [
+      `[check_content] ${report.valid}/${report.total} 通过, ${report.normalized} 已归一化, ${report.failed} 失败`,
+    ];
+    for (const issue of report.errors) {
+      lines.push(`  ${formatContentError(issue)}`);
+    }
+    return `${lines.join('\n')}\n`;
+  }
+  return `${JSON.stringify(report, null, 2)}\n`;
+}
+
+// CLI entrypoint
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const options = parseArgs(process.argv.slice(2));
+    if (options.help) {
+      console.log('用法: node scripts/check_content/index.mjs [--dir <目录>] [--file <文件名>]... [--limit <N>] [--format json|text] [--strict]');
+      process.exit(0);
+    }
+    const report = await checkContent(options);
+    process.stdout.write(formatReport(report, options.format));
+    if (options.strict && report.failed > 0) process.exitCode = 1;
+  } catch (err) {
+    process.stderr.write(`${formatContentError(err)}\n`);
+    process.exitCode = 1;
+  }
+}
