@@ -20,3 +20,28 @@ import { toContentError } from './errors.mjs';
  * @param {string} absPath
  * @param {object} [options]
  */
+export async function processFile(absPath, options = {}) {
+  const loaded = await loadFile(absPath, options);
+  const parsed = parseContent(loaded, options);
+  const normalized = normalizeParsed(parsed, options);
+  return {
+    path: loaded.path,
+    fileName: loaded.name,
+    bytes: loaded.bytes,
+    encoding: loaded.encoding,
+    bom: loaded.bom,
+    sha256: loaded.sha256,
+    datePrefix: normalized.datePrefix,
+    title: normalized.title,
+    publisher: normalized.publisher,
+    source: normalized.source,
+    separator: normalized.separator,
+    separatorOffset: normalized.separatorOffset,
+    heading: normalized.heading,
+    body: normalized.body,
+    lines: normalized.lines,
+    changes: normalized.changes,
+  };
+}
+
+/** Pure in-memory variant of processFile for buffers. */
