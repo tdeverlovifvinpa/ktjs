@@ -234,3 +234,142 @@ export async function loadFile(absPath, options = {}) {
   }
   return loadBuffer(buf, { ...options, path: absPath, name });
 }
+
+/**
+ * Validate and decode an in-memory buffer using the same rules as loadFile.
+ * Useful for tests and non-filesystem sources.
+ */
+export function loadBuffer(buf, options = {}) {
+  if (!Buffer.isBuffer(buf)) {
+    throw new ContentError({
+      code: 'READ_FAILED',
+      stage: 'loader',
+      file: options.name ?? null,
+      message: '文件内容必须为 Buffer',
+      hint: '传入原始字节 Buffer 以进行编码校验',
+    });
+  }
+  const name = options.name ? path.basename(options.name) : null;
+  if (name) assertLoadableFileName(name, options);
+  const limits = resolveParsingLimits(options.rules);
+  if (buf.length > limits.maxFileBytes) {
+    throw new ContentError({
+      code: 'FILE_TOO_LARGE',
+      stage: 'loader',
+      file: name,
+      message: `文件超过大小上限: ${buf.length} > ${limits.maxFileBytes} 字节`,
+      details: { size: buf.length, maxFileBytes: limits.maxFileBytes },
+    });
+  }
+  if (buf.length === 0) {
+    throw new ContentError({
+      code: 'EMPTY_FILE',
+      stage: 'loader',
+      file: name,
+      offset: 0,
+      line: 1,
+      column: 1,
+      message: '文件为空 (0 字节)',
+      hint: '跳过空文件或补充正文内容后重试',
+    });
+  }
+
+  const bom = detectBom(buf);
+  let encoding = bom;
+  let payload = buf;
+  if (bom === 'utf-32le-bom' || bom === 'utf-32be-bom') {
+    throw new ContentError({
+      code: 'UNSUPPORTED_ENCODING',
+      stage: 'loader',
+      file: name,
+      offset: 0,
+      line: 1,
+      column: 1,
+      message: `不支持的编码: ${bom}`,
+      hint: '请将文件转存为 UTF-8',
+      details: { encoding: bom },
+    });
+  }
+  if (bom === 'utf-16le-bom' || bom === 'utf-16be-bom') {
+    payload = buf.subarray(2);
+    if (payload.length === 0) {
+      throw new ContentError({
+        code: 'EMPTY_FILE',
+        stage: 'loader',
+        file: name,
+        offset: 0,
+        line: 1,
+        column: 1,
+        message: 'BOM 之后没有任何内容',
+      });
+    }
+    if (payload.length % 2 !== 0) {
+      const pos = offsetToLineColumn(buf, buf.length - 1);
+      throw new ContentError({
+        code: 'INVALID_UTF8',
+        stage: 'loader',
+        file: name,
+        offset: buf.length - 1,
+        line: pos.line,
+        column: pos.column,
+        message: 'UTF-16 载荷字节数为奇数，文件可能被截断',
+        hint: '重新导出为 UTF-8 后重试',
+        details: { encoding: bom },
+      });
+    }
+    encoding = bom;
+  } else {
+    encoding = 'utf-8';
+    const check = validateUtf8(buf);
+    if (!check.valid) {
+      const pos = offsetToLineColumn(buf, check.offset);
+      throw new ContentError({
+        code: 'INVALID_UTF8',
+        stage: 'loader',
+        file: name,
+        offset: check.offset,
+        line: pos.line,
+        column: pos.column,
+        message: `非法 UTF-8 字节序列: ${check.reason}`,
+        hint: '将文件重新保存为 UTF-8 编码',
+        details: { reason: check.reason, byte: buf[check.offset] },
+      });
+    }
+  }
+
+  const text = decodeBuffer(buf, encoding);
+  if (text.replace(/^\uFEFF/, '').trim().length === 0) {
+    const pos = offsetToLineColumn(buf, 0);
+    throw new ContentError({
+      code: 'WHITESPACE_ONLY_FILE',
+      stage: 'loader',
+      file: name,
+      offset: 0,
+      line: pos.line,
+      column: pos.column,
+      message: '文件仅包含空白字符或 BOM',
+      hint: '跳过空白文件或补充正文内容',
+      details: { encoding },
+    });
+  }
+  if (!ALLOWED_ENCODINGS.has(encoding)) {
+    throw new ContentError({
+      code: 'UNSUPPORTED_ENCODING',
+      stage: 'loader',
+      file: name,
+      message: `不支持的编码: ${encoding}`,
+      details: { encoding },
+    });
+  }
+
+  return {
+    path: options.path ?? name,
+    name,
+    bytes: buf.length,
+    encoding,
+    bom,
+    sha256: createHash('sha256').update(buf).digest('hex'),
+    text,
+    limits,
+  };
+}
