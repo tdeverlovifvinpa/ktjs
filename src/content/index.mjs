@@ -67,3 +67,14 @@ export function processBuffer(buf, options = {}) {
     changes: normalized.changes,
   };
 }
+
+/** Format a ContentError for CLI output with location and remediation hint. */
+export function formatContentError(err) {
+  const e = toContentError(err);
+  const parts = [`[${e.stage}/${e.code}]`];
+  if (e.file) parts.push(e.file);
+  if (e.location) parts.push(`(${e.location})`);
+  parts.push(e.message);
+  if (e.hint) parts.push(`提示: ${e.hint}`);
+  return parts.join(' ');
+}
