@@ -146,3 +146,91 @@ export function decodeBuffer(buf, encoding) {
 }
 
 /** Validate filename extension and boundary constraints before reading bytes. */
+export function assertLoadableFileName(fileName, options = {}) {
+  const limits = resolveParsingLimits(options.rules);
+  const file = String(fileName ?? '');
+  if (!file) {
+    throw new ContentError({
+      code: 'INVALID_EXTENSION',
+      stage: 'loader',
+      message: '文件名为空',
+      hint: '需要提供 .md 文件名',
+    });
+  }
+  if (path.extname(file).toLowerCase() !== '.md') {
+    throw new ContentError({
+      code: 'INVALID_EXTENSION',
+      stage: 'loader',
+      file,
+      message: `仅支持 Markdown (.md) 文件: ${file}`,
+      hint: '请确认文件扩展名为 .md',
+      details: { extension: path.extname(file) },
+    });
+  }
+  if (file.length > limits.maxFilenameChars || Buffer.byteLength(file, 'utf8') > limits.maxFilenameBytes) {
+    throw new ContentError({
+      code: 'FILENAME_TOO_LONG',
+      stage: 'parser',
+      file,
+      message: `文件名过长: ${file.length} 字符 / ${Buffer.byteLength(file, 'utf8')} 字节`,
+      hint: `文件名最多 ${limits.maxFilenameChars} 字符且不超过 ${limits.maxFilenameBytes} 字节`,
+      details: { maxFilenameChars: limits.maxFilenameChars, maxFilenameBytes: limits.maxFilenameBytes },
+    });
+  }
+  return file;
+}
+
+/**
+ * Load one Markdown file from disk into a raw descriptor.
+ * @param {string} absPath
+ * @param {object} [options]
+ * @returns {Promise<{path:string,name:string,bytes:number,encoding:string,bom:string|null,sha256:string,text:string,limits:object}>}
+ */
+export async function loadFile(absPath, options = {}) {
+  const name = path.basename(String(absPath ?? ''));
+  assertLoadableFileName(name, options);
+  const limits = resolveParsingLimits(options.rules);
+  let fileStat;
+  try {
+    fileStat = await stat(absPath);
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      throw new ContentError({
+        code: 'FILE_NOT_FOUND',
+        stage: 'loader',
+        file: name,
+        message: `文件不存在: ${name}`,
+        hint: '确认文件路径是否正确',
+        details: { path: absPath },
+      });
+    }
+    throw toContentError(err, { file: name });
+  }
+  if (!fileStat.isFile()) {
+    throw new ContentError({
+      code: 'NOT_A_FILE',
+      stage: 'loader',
+      file: name,
+      message: `目标不是普通文件: ${name}`,
+      hint: '仅处理常规 Markdown 文件',
+    });
+  }
+  if (fileStat.size > limits.maxFileBytes) {
+    throw new ContentError({
+      code: 'FILE_TOO_LARGE',
+      stage: 'loader',
+      file: name,
+      message: `文件超过大小上限: ${fileStat.size} > ${limits.maxFileBytes} 字节`,
+      hint: `单个文件不得超过 ${limits.maxFileBytes} 字节`,
+      details: { size: fileStat.size, maxFileBytes: limits.maxFileBytes },
+    });
+  }
+
+  let buf;
+  try {
+    buf = await readFile(absPath);
+  } catch (err) {
+    throw toContentError(err, { file: name });
+  }
+  return loadBuffer(buf, { ...options, path: absPath, name });
+}
