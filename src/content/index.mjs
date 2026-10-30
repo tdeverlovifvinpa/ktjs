@@ -45,3 +45,25 @@ export async function processFile(absPath, options = {}) {
 }
 
 /** Pure in-memory variant of processFile for buffers. */
+export function processBuffer(buf, options = {}) {
+  const loaded = loadBuffer(buf, options);
+  const parsed = parseContent(loaded, options);
+  const normalized = normalizeParsed(parsed, options);
+  return {
+    fileName: loaded.name,
+    bytes: loaded.bytes,
+    encoding: loaded.encoding,
+    bom: loaded.bom,
+    sha256: loaded.sha256,
+    datePrefix: normalized.datePrefix,
+    title: normalized.title,
+    publisher: normalized.publisher,
+    source: normalized.source,
+    separator: normalized.separator,
+    separatorOffset: normalized.separatorOffset,
+    heading: normalized.heading,
+    body: normalized.body,
+    lines: normalized.lines,
+    changes: normalized.changes,
+  };
+}
