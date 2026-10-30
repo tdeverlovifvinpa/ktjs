@@ -98,3 +98,51 @@ export function validateUtf8(buf) {
   }
   return { valid: true };
 }
+
+/** Detect BOM-based encoding signatures. */
+export function detectBom(buf) {
+  if (buf.length >= 4 && buf.subarray(0, 4).equals(UTF32LE_BOM)) return 'utf-32le-bom';
+  if (buf.length >= 4 && buf.subarray(0, 4).equals(UTF32BE_BOM)) return 'utf-32be-bom';
+  if (buf.length >= 3 && buf.subarray(0, 3).equals(UTF8_BOM)) return 'utf-8-bom';
+  if (buf.length >= 2 && buf.subarray(0, 2).equals(UTF16LE_BOM)) return 'utf-16le-bom';
+  if (buf.length >= 2 && buf.subarray(0, 2).equals(UTF16BE_BOM)) return 'utf-16be-bom';
+  return null;
+}
+
+/**
+ * Decode a validated buffer according to its detected encoding.
+ * BOM is preserved in text so the normalizer can report and strip it.
+ */
+export function decodeBuffer(buf, encoding) {
+  switch (encoding) {
+    case 'utf-8-bom':
+    case 'utf-8':
+      return buf.toString('utf8');
+    case 'utf-16le-bom':
+      return buf.subarray(2).toString('utf16le');
+    case 'utf-16be-bom': {
+      const body = Buffer.from(buf.subarray(2));
+      if (body.length % 2 !== 0) {
+        throw new ContentError({
+          code: 'INVALID_UTF8',
+          stage: 'loader',
+          message: 'UTF-16BE payload has an odd byte length',
+          offset: buf.length - 1,
+          hint: '文件可能被截断，请重新导出 UTF-8 文本',
+        });
+      }
+      body.swap16();
+      return body.toString('utf16le');
+    }
+    default:
+      throw new ContentError({
+        code: 'UNSUPPORTED_ENCODING',
+        stage: 'loader',
+        message: `不支持的编码: ${String(encoding)}`,
+        hint: '仅支持 UTF-8 / UTF-16LE(BOM) / UTF-16BE(BOM)',
+        details: { encoding },
+      });
+  }
+}
+
+/** Validate filename extension and boundary constraints before reading bytes. */
