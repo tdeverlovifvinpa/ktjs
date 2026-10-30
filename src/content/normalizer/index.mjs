@@ -103,3 +103,27 @@ export function normalizeBody(text, options = {}) {
   body = body.replace(/\n{3,}/g, '\n\n').trim();
   return { body, changes: [...new Set(changesOut)] };
 }
+
+/** Normalize a parsed descriptor in place-free manner, merging diagnostics. */
+export function normalizeParsed(parsed, options = {}) {
+  const title = normalizeText(parsed.title ?? '', options);
+  const body = normalizeBody(parsed.body ?? '', options);
+  const source = normalizeText(parsed.source ?? '', options);
+  const publisher = normalizeText(parsed.publisher ?? '', options);
+  const prefix = normalizeText(parsed.datePrefix ?? '', options);
+  return {
+    ...parsed,
+    title: title.text,
+    body: body.body,
+    datePrefix: prefix.text,
+    source: source.text,
+    publisher: publisher.text,
+    changes: [...new Set([
+      ...(parsed.changes ?? []),
+      ...title.changes.map((c) => `title:${c}`),
+      ...body.changes.map((c) => `body:${c}`),
+      ...source.changes.map((c) => `source:${c}`),
+      ...publisher.changes.map((c) => `publisher:${c}`),
+    ])],
+  };
+}
