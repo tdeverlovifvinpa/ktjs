@@ -43,3 +43,52 @@ export function stripControlChars(input) {
  * Canonicalize a filename stem or title fragment.
  * Returns the cleaned string plus a list of transformation names.
  */
+export function normalizeText(input, options = {}) {
+  if (typeof input !== 'string') {
+    throw new ContentError({
+      code: 'INVALID_FILENAME_CHARS',
+      stage: 'normalizer',
+      message: '归一化输入必须是字符串',
+      details: { type: typeof input },
+    });
+  }
+  const rejectControl = options.rejectControl !== false;
+  if (rejectControl && CONTROL_PATTERN.test(input)) {
+    const match = CONTROL_PATTERN.exec(input);
+    throw new ContentError({
+      code: 'FORBIDDEN_CONTROL_CHAR',
+      stage: 'normalizer',
+      offset: match.index,
+      line: 1,
+      column: match.index + 1,
+      message: `包含非法控制字符 U+${match[0].codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`,
+      hint: '移除控制字符后重新保存文件',
+      details: { char: match[0], codePoint: match[0].codePointAt(0) },
+    });
+  }
+
+  const changes = [];
+  let out = input;
+  if (out.startsWith('\uFEFF')) {
+    changes.push('bom');
+    out = out.slice(1);
+  }
+  if (ZERO_WIDTH_PATTERN.test(out)) {
+    changes.push('zero-width');
+    out = stripZeroWidth(out);
+  }
+  if (/[\uFF01-\uFF5E]/.test(out)) {
+    changes.push('full-width-ascii');
+    out = toHalfWidthAscii(out);
+  }
+  if (SPACE_PATTERN.test(out) || /[ \t]{2,}/.test(out)) {
+    changes.push('whitespace');
+    out = normalizeSpaces(out);
+  }
+  if (rejectControl && CONTROL_PATTERN.test(out)) {
+    changes.push('control');
+    out = stripControlChars(out);
+  }
+  out = out.trim();
+  return { text: out, changes: [...new Set(changes)] };
+}
