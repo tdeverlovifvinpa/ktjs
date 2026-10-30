@@ -92,3 +92,14 @@ export function normalizeText(input, options = {}) {
   out = out.trim();
   return { text: out, changes: [...new Set(changes)] };
 }
+
+/** Normalize Markdown body text into LF line endings with stable whitespace. */
+export function normalizeBody(text, options = {}) {
+  const { text: cleaned, changes } = normalizeText(text, options);
+  const changesOut = [...changes];
+  let body = cleaned.replace(/\r\n?/g, '\n');
+  if (body.includes('\r')) changesOut.push('line-endings');
+  body = body.replace(/[ \t]+\n/g, '\n');
+  body = body.replace(/\n{3,}/g, '\n\n').trim();
+  return { body, changes: [...new Set(changesOut)] };
+}
