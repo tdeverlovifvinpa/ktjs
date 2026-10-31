@@ -263,3 +263,20 @@ export function parseBody(text, options = {}) {
     changes: normalized.changes,
   };
 }
+
+/**
+ * Parse both filename and body from a loader descriptor (or raw arguments).
+ */
+export function parseContent(input, options = {}) {
+  const fileName = typeof input === 'string' ? input : input?.name;
+  const text = typeof input === 'string' ? '' : (input?.text ?? '');
+  const parsedName = parseFileName(fileName, options);
+  const parsedBody = parseBody(text, options);
+  return {
+    ...parsedName,
+    heading: parsedBody.heading,
+    body: parsedBody.body,
+    lines: parsedBody.lines,
+    changes: [...new Set([...parsedName.changes, ...parsedBody.changes])],
+  };
+}
