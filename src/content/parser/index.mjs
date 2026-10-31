@@ -54,3 +54,10 @@ export function extractHeading(body) {
   const text = match[1].replace(/[*_`~[\]()]/g, '').trim();
   return text.length > 0 ? text : null;
 }
+
+/**
+ * Parse a filename into structured components without touching the filesystem.
+ * @param {string} fileName
+ * @param {object} [options]
+ * @returns {{fileName:string,stem:string,datePrefix:string|null,title:string,publisher:string,source:string,separator:string,separatorOffset:number,changes:string[]}}
+ */
