@@ -249,3 +249,17 @@ export function parseFileName(fileName, options = {}) {
     changes: [...new Set([...changes, ...title.changes.map((c) => `title:${c}`), ...publisher.changes.map((c) => `publisher:${c}`)])],
   };
 }
+
+/**
+ * Split raw Markdown body into heading and normalized text.
+ */
+export function parseBody(text, options = {}) {
+  const normalized = normalizeBody(text, options);
+  const heading = extractHeading(normalized.body);
+  return {
+    heading,
+    body: normalized.body,
+    lines: normalized.body.length === 0 ? 0 : normalized.body.split('\n').length,
+    changes: normalized.changes,
+  };
+}
