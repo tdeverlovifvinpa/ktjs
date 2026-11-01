@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-10-24",
+  "updatedAt": "2026-11-10",
   "dateFormat": "YYYY-MM-DD",
   "enums": {
     "sources": ["douyin", "baidu", "weixin", "forum", "manual", "unknown"],
