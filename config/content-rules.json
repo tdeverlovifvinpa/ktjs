@@ -73,6 +73,20 @@
       "riskTags": ["external-domain", "phishing-link"],
       "reviewStatus": "quarantined",
       "patterns": ["http://", "https://", "点击注册", "点击开户", "网址复制"]
+    },
+    {
+      "id": "high-risk-publish-block",
+      "category": "gambling-promo",
+      "riskTags": ["illegal-lottery", "gambling", "promised-return", "spam"],
+      "reviewStatus": "quarantined",
+      "patterns": ["导师带赚", "稳赚包赔", "包赚包赔", "提现不了怎么办", "提现失败", "点击注册", "点击开户"]
+    },
+    {
+      "id": "fraud-warning-manual-review",
+      "category": "informational",
+      "riskTags": ["gambling"],
+      "reviewStatus": "in-review",
+      "patterns": ["网络彩票大小单双骗局", "防骗", "风险提示", "曝光"]
     }
   ]
 }
