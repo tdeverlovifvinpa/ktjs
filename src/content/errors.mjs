@@ -6,7 +6,7 @@
  * can build actionable diagnostics without parsing free-form messages.
  */
 
-export const CONTENT_STAGES = Object.freeze(['loader', 'parser', 'normalizer']);
+export const CONTENT_STAGES = Object.freeze(['loader', 'parser', 'normalizer', 'risk-classifier', 'quarantine']);
 
 export const CONTENT_ERROR_CODES = Object.freeze({
   // loader
