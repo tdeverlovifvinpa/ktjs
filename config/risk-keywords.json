@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-10",
+  "normalization": {
+    "caseInsensitive": true,
+    "stripZeroWidth": true,
+    "foldFullWidth": true,
+    "collapseWhitespace": true,
+    "maxTextChars": 200000
+  },
+  "decisions": {
+    "quarantine": {
+      "publishBlocked": true,
+      "reviewStatus": "quarantined",
+      "manualReviewRequired": false
+    },
+    "manual-review": {
+      "publishBlocked": true,
+      "reviewStatus": "in-review",
+      "manualReviewRequired": true
+    },
+    "allow": {
+      "publishBlocked": false,
+      "reviewStatus": "pending",
+      "manualReviewRequired": false
+    }
+  },
+  "categories": [
+    {
+      "id": "illegal-lottery-promotion",
+      "label": "非法彩票与私彩推广",
+      "priority": 100,
+      "action": "quarantine",
+      "category": "gambling-promo",
+      "severity": "high",
+      "riskTags": ["illegal-lottery", "gambling", "spam"],
+      "keywords": ["快3", "大小单双", "大小双单", "倍投", "回血计划", "包赚包赔", "稳赚包赔", "私彩", "购彩计划", "彩票网站", "彩票平台", "买大小", "精准计划"],
+      "combinations": [
+        ["彩票", "计划"],
+        ["彩票", "平台"],
+        ["彩票", "导师"],
+        ["彩票", "注册"],
+        ["彩票", "提现"],
+        ["彩票", "玩"],
+        ["彩票", "赔率"],
+        ["彩票", "送"],
+        ["彩票", "网站"],
+        ["快3", "走势"],
+        ["快3", "计划"],
+        ["单双", "玩法"]
+      ]
+    },
+    {
+      "id": "mentor-guaranteed-profit",
+      "label": "导师带赚与稳赚包赔承诺",
+      "priority": 90,
+      "action": "quarantine",
+      "category": "financial-risk",
+      "severity": "high",
+      "riskTags": ["promised-return", "misleading-media", "spam"],
+      "keywords": ["导师带赚", "导师一对一", "金牌导师", "包赚包赔", "稳赚包赔", "稳赚不赔", "两期必中", "轻松上岸", "必中计划", "回血计划师", "胜率98"],
+      "combinations": [
+        ["导师", "带赚"],
+        ["导师", "包赚"],
+        ["导师", "计划"],
+        ["稳赚", "包赔"],
+        ["稳赚", "计划"],
+        ["包赚", "包赔"],
+        ["带赚", "计划"],
+        ["包赔", "计划"]
+      ]
+    },
+    {
+      "id": "platform-registration-promo",
+      "label": "平台注册开户与返利导流",
+      "priority": 80,
+      "action": "quarantine",
+      "category": "financial-risk",
+      "severity": "high",
+      "riskTags": ["external-domain", "phishing-link", "spam"],
+      "keywords": ["点击注册", "点击开户", "网址复制", "浏览器打开", "首存即送", "存款3送", "充值返利", "代理返佣", "注册送", "开户链接", "官网入口"],
+      "combinations": [
+        ["平台", "注册"],
+        ["平台", "开户"],
+        ["平台", "首存"],
+        ["平台", "下载"],
+        ["注册", "送"],
+        ["开户", "送"],
+        ["存款", "赠送"]
+      ]
+    },
+    {
+      "id": "withdrawal-failure-lure",
+      "label": "提现失败与解冻诱导",
+      "priority": 70,
+      "action": "quarantine",
+      "category": "financial-risk",
+      "severity": "high",
+      "riskTags": ["phishing-link", "promised-return", "spam"],
+      "keywords": ["提现不了怎么办", "提现失败", "无法提现", "解冻费", "刷流水解冻", "账户冻结", "充值解冻", "提现通道"],
+      "combinations": [
+        ["提现", "平台"],
+        ["提现", "充值"],
+        ["提现", "客服"],
+        ["提现", "彩票"],
+        ["冻结", "充值"]
+      ]
+    },
+    {
+      "id": "external-link-promo",
+      "label": "外链与伪装域名导流",
+      "priority": 60,
+      "action": "quarantine",
+      "category": "financial-risk",
+      "severity": "medium",
+      "riskTags": ["external-domain", "phishing-link"],
+      "keywords": ["http://", "https://", "www.", ".vip", ".cc", "点击链接", "加微信", "加QQ", "微聊好友"],
+      "combinations": []
+    },
+    {
+      "id": "fraud-warning",
+      "label": "欺诈风险提示与防骗科普",
+      "priority": 40,
+      "action": "manual-review",
+      "category": "informational",
+      "severity": "low",
+      "riskTags": ["gambling"],
+      "keywords": ["骗局", "诈骗", "防骗", "风险提示", "曝光", "警惕", "谨防", "黑平台", "资金安全"],
+      "combinations": [
+        ["彩票", "骗局"],
+        ["彩票", "诈骗"],
+        ["导师", "骗局"],
+        ["提现不了", "怎么办"]
+      ]
+    }
+  ],
+  "promotionSignals": [
+    "点击注册", "点击开户", "网址复制", "浏览器打开", "首存", "返利", "返佣",
+    "导师带赚", "包赚包赔", "稳赚包赔", "稳赚不赔", "两期必中", "轻松上岸",
+    "胜率", "一对一", "回血计划", "加微信", "加QQ", "客服", "http://", "https://",
+    "www.", "官网", "存款", "注册送", "开户"
+  ],
+  "quarantine": {
+    "directory": "data/quarantined",
+    "maxSnippetChars": 80,
+    "maxEvidencePerCategory": 3
+  }
+}
