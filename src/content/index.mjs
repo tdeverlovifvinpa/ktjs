@@ -8,6 +8,8 @@ export * from './errors.mjs';
 export * from './loader/index.mjs';
 export * from './parser/index.mjs';
 export * from './normalizer/index.mjs';
+export * from './risk_classifier/index.mjs';
+export * from './quarantine/index.mjs';
 export { loadContentRules, DEFAULT_RULES_PATH } from './schema/index.mjs';
 
 import { loadFile, loadBuffer } from './loader/index.mjs';
