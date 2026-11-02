@@ -69,7 +69,7 @@ export class ContentError extends Error {
   /**
    * @param {object} options
    * @param {string} options.code One of CONTENT_ERROR_CODES
-   * @param {'loader'|'parser'|'normalizer'} options.stage
+   * @param {'loader'|'parser'|'normalizer'|'risk-classifier'|'quarantine'} options.stage
    * @param {string} options.message Human-readable description
    * @param {object} [options.details]
    */
