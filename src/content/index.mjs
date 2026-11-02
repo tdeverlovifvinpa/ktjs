@@ -1,5 +1,5 @@
 /**
- * Content processing pipeline: loader -> parser -> normalizer.
+ * Content processing pipeline: loader -> parser -> normalizer -> risk classification -> quarantine.
  *
  * Public entrypoints expose both individual layers and the combined pipeline.
  * All failures are reported as structured ContentError objects.
