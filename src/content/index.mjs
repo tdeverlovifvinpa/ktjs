@@ -15,6 +15,7 @@ export { loadContentRules, DEFAULT_RULES_PATH } from './schema/index.mjs';
 import { loadFile, loadBuffer } from './loader/index.mjs';
 import { parseFileName, parseBody, parseContent } from './parser/index.mjs';
 import { normalizeParsed } from './normalizer/index.mjs';
+import { classifyRiskSync } from './risk_classifier/index.mjs';
 import { toContentError } from './errors.mjs';
 
 /**
