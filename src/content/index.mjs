@@ -18,15 +18,8 @@ import { normalizeParsed } from './normalizer/index.mjs';
 import { classifyRiskSync } from './risk_classifier/index.mjs';
 import { toContentError } from './errors.mjs';
 
-/**
- * Load and parse one Markdown file into a normalized article descriptor.
- * @param {string} absPath
- * @param {object} [options]
- */
-export async function processFile(absPath, options = {}) {
-  const loaded = await loadFile(absPath, options);
-  const parsed = parseContent(loaded, options);
-  const normalized = normalizeParsed(parsed, options);
+/** Normalize a pure descriptor into the shared article output shape. */
+function describeArticle(loaded, normalized) {
   return {
     path: loaded.path,
     fileName: loaded.name,
