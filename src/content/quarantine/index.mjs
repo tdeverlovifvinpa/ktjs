@@ -198,3 +198,32 @@ export async function persistQuarantineRecord(record, options = {}) {
   await writeJsonAtomic(filePath, record);
   return { filePath, record, created: true };
 }
+
+/**
+ * High-level entrypoint: load an article from disk (read-only), classify it,
+ * and persist the resulting evidence record when publishing is blocked.
+ */
+export async function quarantineFile(absPath, options = {}) {
+  const { loadFile } = await import('../loader/index.mjs');
+  const { parseContent } = await import('../parser/index.mjs');
+  const loaded = await loadFile(absPath, options);
+  const originalPath = `data/legacy/articles/${loaded.name}`;
+  const parsed = parseContent(loaded, options);
+  const staged = quarantineArticle({
+    originalPath,
+    originalSha256: loaded.sha256,
+    title: parsed.title || parsed.heading || path.basename(loaded.name, '.md'),
+    body: [parsed.heading, parsed.body].filter(Boolean).join('\n'),
+    config: options.config,
+    dir: options.dir ?? DEFAULT_QUARANTINE_DIR,
+    quarantinedAt: options.quarantinedAt,
+    notes: options.notes,
+  });
+  if (!staged.persisted) {
+    return { ...staged, filePath: null, created: false };
+  }
+  const saved = await persistQuarantineRecord(staged.record, { dir: options.dir, force: options.force });
+  return { ...staged, ...saved };
+}
+
+export default quarantineArticle;
