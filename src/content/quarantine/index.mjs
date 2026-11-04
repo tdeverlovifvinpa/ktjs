@@ -135,3 +135,66 @@ export function quarantineArticle({ originalPath, originalSha256, title, body, c
     filePath: path.join(dir, `${record.id}.json`),
   };
 }
+
+/** Atomically write a single evidence record (temp file + rename). */
+async function writeJsonAtomic(filePath, data) {
+  await mkdir(path.dirname(filePath), { recursive: true });
+  const temp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await writeFile(temp, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+    await rename(temp, filePath);
+  } catch (err) {
+    throw new ContentError({
+      code: 'QUARANTINE_FAILED',
+      stage: 'quarantine',
+      file: path.basename(filePath),
+      message: `写入隔离记录失败: ${err.message}`,
+      hint: '检查目标目录权限与磁盘空间',
+      details: { filePath, cause: err.code ?? err.name },
+    });
+  }
+}
+
+/**
+ * Persist an evidence record for a blocked article without touching the article.
+ * Idempotent for identical existing records; rejects conflicting decisions.
+ */
+export async function persistQuarantineRecord(record, options = {}) {
+  assertValidQuarantineRecord(record);
+  const dir = options.dir ?? DEFAULT_QUARANTINE_DIR;
+  const filePath = options.filePath ?? path.join(dir, `${record.id}.json`);
+  let existing = null;
+  try {
+    existing = JSON.parse(await readFile(filePath, 'utf8'));
+  } catch (err) {
+    if (err.code !== 'ENOENT') {
+      throw new ContentError({
+        code: 'QUARANTINE_FAILED',
+        stage: 'quarantine',
+        file: path.basename(filePath),
+        message: `读取已有隔离记录失败: ${err.message}`,
+        details: { filePath },
+      });
+    }
+  }
+  if (existing && !options.force) {
+    assertValidQuarantineRecord(existing);
+    if (
+      existing.decision === record.decision &&
+      existing.originalSha256 === record.originalSha256 &&
+      existing.reviewStatus === record.reviewStatus
+    ) {
+      return { filePath, record: existing, created: false };
+    }
+    throw new ContentError({
+      code: 'QUARANTINE_CONFLICT',
+      stage: 'quarantine',
+      file: path.basename(filePath),
+      message: `隔离记录冲突: ${record.originalPath} 已存在不同的判定记录`,
+      hint: '确认原文或规则未变化，必要时使用 --force 覆盖记录',
+      details: { existingDecision: existing.decision, newDecision: record.decision },
+    });
+  }
+  await writeJsonAtomic(filePath, record);
+  return { filePath, record, created: true };
+}
