@@ -40,6 +40,27 @@ function describeArticle(loaded, normalized) {
   };
 }
 
+/**
+ * Load and parse one Markdown file into a normalized article descriptor,
+ * optionally attaching a high-risk publishing verdict.
+ * @param {string} absPath
+ * @param {object} [options]
+ */
+export async function processFile(absPath, options = {}) {
+  const loaded = await loadFile(absPath, options);
+  const parsed = parseContent(loaded, options);
+  const normalized = normalizeParsed(parsed, options);
+  const article = describeArticle(loaded, normalized);
+  if (options.riskKeywords) {
+    const config = options.riskKeywords.config ?? options.riskKeywords;
+    article.risk = classifyRiskSync(
+      { title: article.title, body: [article.heading, article.body].filter(Boolean).join('\n') },
+      { config, file: loaded.name },
+    );
+  }
+  return article;
+}
+
 /** Pure in-memory variant of processFile for buffers. */
 export function processBuffer(buf, options = {}) {
   const loaded = loadBuffer(buf, options);
