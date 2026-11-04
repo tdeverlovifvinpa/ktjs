@@ -66,23 +66,16 @@ export function processBuffer(buf, options = {}) {
   const loaded = loadBuffer(buf, options);
   const parsed = parseContent(loaded, options);
   const normalized = normalizeParsed(parsed, options);
-  return {
-    fileName: loaded.name,
-    bytes: loaded.bytes,
-    encoding: loaded.encoding,
-    bom: loaded.bom,
-    sha256: loaded.sha256,
-    datePrefix: normalized.datePrefix,
-    title: normalized.title,
-    publisher: normalized.publisher,
-    source: normalized.source,
-    separator: normalized.separator,
-    separatorOffset: normalized.separatorOffset,
-    heading: normalized.heading,
-    body: normalized.body,
-    lines: normalized.lines,
-    changes: normalized.changes,
-  };
+  const article = describeArticle(loaded, normalized);
+  delete article.path;
+  if (options.riskKeywords) {
+    const config = options.riskKeywords.config ?? options.riskKeywords;
+    article.risk = classifyRiskSync(
+      { title: article.title, body: [article.heading, article.body].filter(Boolean).join('\n') },
+      { config, file: loaded.name },
+    );
+  }
+  return article;
 }
 
 /** Format a ContentError for CLI output with location and remediation hint. */
