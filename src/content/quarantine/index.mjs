@@ -44,3 +44,48 @@ export function quarantineRecordId(originalPath, suffix = '') {
 }
 
 /** Build a complete quarantine / manual-review evidence record from a verdict. */
+export function buildQuarantineRecord({ originalPath, originalSha256, verdict, options = {} }) {
+  assertOriginalPath(originalPath);
+  if (typeof originalSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(originalSha256)) {
+    throw new ContentError({
+      code: 'INVALID_QUARANTINE_ENTRY',
+      stage: 'quarantine',
+      file: originalPath,
+      message: 'originalSha256 必须是 64 位小写十六进制字符串',
+      hint: '使用原始文件字节计算 SHA-256，不得修改文章后重新计算',
+    });
+  }
+  if (!verdict || typeof verdict !== 'object' || !['quarantine', 'manual-review', 'allow'].includes(verdict.decision)) {
+    throw new ContentError({
+      code: 'INVALID_QUARANTINE_ENTRY',
+      stage: 'quarantine',
+      file: originalPath,
+      message: '判定结果缺少有效 decision',
+    });
+  }
+  const decision = verdict.decision;
+  const suffix = decision === 'manual-review' ? 'review' : 'block';
+  return {
+    schemaVersion: QUARANTINE_RECORD_VERSION,
+    id: options.id ?? quarantineRecordId(originalPath, suffix),
+    decision,
+    publishBlocked: Boolean(verdict.publishBlocked),
+    reviewStatus: verdict.reviewStatus,
+    originalPath,
+    originalSha256,
+    title: options.title ?? path.basename(originalPath, '.md'),
+    category: verdict.category ?? 'other',
+    severity: verdict.severity ?? 'none',
+    riskTags: [...(verdict.riskTags ?? [])],
+    matchedRules: [...(verdict.matchedRules ?? [])],
+    reasons: [...(verdict.reasons ?? [])],
+    evidence: verdict.evidence ?? [],
+    promotionSignalCount: verdict.promotionSignalCount ?? 0,
+    warningCues: [...(verdict.warningCues ?? [])],
+    subjectToManualReview: decision === 'manual-review' || Boolean(verdict.manualReviewRequired),
+    quarantinedAt: options.quarantinedAt ?? new Date().toISOString().slice(0, 10),
+    ...(options.notes ? { notes: options.notes } : {}),
+  };
+}
+
+/** Validate the shape of an on-disk quarantine record. */
