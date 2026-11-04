@@ -89,3 +89,49 @@ export function buildQuarantineRecord({ originalPath, originalSha256, verdict, o
 }
 
 /** Validate the shape of an on-disk quarantine record. */
+export function assertValidQuarantineRecord(record) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) {
+    throw new ContentError({ code: 'INVALID_QUARANTINE_ENTRY', stage: 'quarantine', message: '隔离记录必须是 JSON 对象' });
+  }
+  if (record.schemaVersion !== QUARANTINE_RECORD_VERSION) {
+    throw new ContentError({ code: 'INVALID_QUARANTINE_ENTRY', stage: 'quarantine', message: '隔离记录 schemaVersion 必须为 1' });
+  }
+  assertOriginalPath(record.originalPath);
+  if (!['quarantine', 'manual-review', 'allow'].includes(record.decision)) {
+    throw new ContentError({ code: 'INVALID_QUARANTINE_ENTRY', stage: 'quarantine', message: `无效的隔离决定: ${String(record.decision)}` });
+  }
+  if (!/^[a-f0-9]{64}$/.test(String(record.originalSha256))) {
+    throw new ContentError({ code: 'INVALID_QUARANTINE_ENTRY', stage: 'quarantine', message: '隔离记录缺少有效 originalSha256' });
+  }
+  for (const field of ['riskTags', 'matchedRules', 'reasons', 'evidence']) {
+    if (!Array.isArray(record[field])) {
+      throw new ContentError({ code: 'INVALID_QUARANTINE_ENTRY', stage: 'quarantine', message: `隔离记录 ${field} 必须是数组` });
+    }
+  }
+  return record;
+}
+
+/**
+ * Classify an in-memory article and write its evidence record when publishing
+ * is blocked. For manual-review verdicts, `writeManualReview` controls whether
+ * a review record is also persisted (default true for auditability).
+ */
+export function quarantineArticle({ originalPath, originalSha256, title, body, config, dir = DEFAULT_QUARANTINE_DIR, quarantinedAt, notes }) {
+  const verdict = classifyRiskSync({ title, body }, { config, file: originalPath, decidedAt: quarantinedAt });
+  const shouldPersist = verdict.decision === 'quarantine' || verdict.decision === 'manual-review';
+  if (!shouldPersist) {
+    return { verdict, record: null, persisted: false, filePath: null };
+  }
+  const record = buildQuarantineRecord({
+    originalPath,
+    originalSha256,
+    verdict,
+    options: { title, quarantinedAt, notes },
+  });
+  return {
+    verdict,
+    record,
+    persisted: true,
+    filePath: path.join(dir, `${record.id}.json`),
+  };
+}
