@@ -157,3 +157,76 @@ export function normalizeRiskText(text, options = {}) {
   if (cfg.caseInsensitive) out = out.toLowerCase();
   return out;
 }
+
+/** Combine title and body into a single text field with optional weighting. */
+export function combineArticleText(input) {
+  if (typeof input === 'string') return input;
+  if (!input || typeof input !== 'object') return '';
+  const title = typeof input.title === 'string' ? input.title : '';
+  const body = typeof input.body === 'string' ? input.body
+    : typeof input.content === 'string' ? input.content
+      : typeof input.text === 'string' ? input.text : '';
+  return title && body ? `${title}\n${body}` : title || body;
+}
+
+/** Build a short, single-line snippet around the first occurrence of a needle. */
+export function makeSnippet(text, needle, maxChars = 80) {
+  const limit = Math.max(16, Math.min(400, Number(maxChars) || 80));
+  const at = text.indexOf(needle);
+  if (at < 0) return text.slice(0, limit).replace(/\s+/g, ' ').trim();
+  const start = Math.max(0, at - Math.floor((limit - needle.length) / 2));
+  return text.slice(start, start + limit).replace(/\s+/g, ' ').trim();
+}
+
+function uniqueStrings(values) {
+  return [...new Set(values.filter((v) => typeof v === 'string' && v))];
+}
+
+/**
+ * Evaluate a single category against normalized text and return matched
+ * evidence (keywords and AND-combinations).
+ */
+export function matchCategory(category, normalizedText, options = {}) {
+  const snippetChars = options.maxSnippetChars ?? options.quarantine?.maxSnippetChars ?? 80;
+  const maxEvidence = options.maxEvidencePerCategory ?? options.quarantine?.maxEvidencePerCategory ?? 3;
+  const keywords = [];
+  for (const rawKeyword of category.keywords ?? []) {
+    const needle = normalizeRiskText(rawKeyword, options);
+    if (needle && normalizedText.includes(needle) && keywords.length < maxEvidence) {
+      keywords.push({ term: rawKeyword, snippet: makeSnippet(normalizedText, needle, snippetChars) });
+    }
+  }
+  const combinations = [];
+  for (const combo of category.combinations ?? []) {
+    const terms = combo.map((t) => normalizeRiskText(t, options));
+    if (terms.every((needle) => needle && normalizedText.includes(needle))) {
+      combinations.push({
+        terms: [...combo],
+        snippet: makeSnippet(normalizedText, terms[0], snippetChars),
+      });
+      if (combinations.length >= maxEvidence) break;
+    }
+  }
+  const matched = keywords.length > 0 || combinations.length > 0;
+  return {
+    id: category.id,
+    label: category.label ?? category.id,
+    action: category.action,
+    severity: category.severity ?? 'medium',
+    priority: category.priority ?? 0,
+    category: category.category ?? 'other',
+    riskTags: [...(category.riskTags ?? [])],
+    matched,
+    evidence: {
+      keywords,
+      combinations,
+      keywordCount: keywords.length,
+      combinationCount: combinations.length,
+    },
+    // Used internally to assess warning-article override.
+    _allTerms: {
+      keywords: (category.keywords ?? []).map((k) => normalizeRiskText(k, options)),
+      combinations: (category.combinations ?? []).map((c) => c.map((t) => normalizeRiskText(t, options))),
+    },
+  };
+}
