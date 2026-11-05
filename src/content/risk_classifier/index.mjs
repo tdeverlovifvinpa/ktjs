@@ -281,3 +281,99 @@ export async function classifyRisk(input, options = {}) {
 }
 
 /** Synchronous variant for callers holding an already-loaded configuration. */
+export function classifyRiskSync(input, options = {}) {
+  const config = assertValidRiskKeywords(options.config);
+  const normalization = { ...DEFAULT_NORMALIZATION, ...(config.normalization ?? {}), ...(options.normalization ?? {}) };
+  const limits = { ...config.quarantine, ...(options.quarantine ?? {}) };
+  const maxTextChars = normalization.maxTextChars;
+  const rawText = combineArticleText(input);
+  const normalizedText = normalizeRiskText(rawText, { normalization });
+  if (!normalizedText.trim()) {
+    throw new ContentError({
+      code: 'RISK_TEXT_EMPTY',
+      stage: 'risk-classifier',
+      file: options.file ?? null,
+      message: '风险判定文本为空',
+      hint: '需要提供非空标题或正文',
+    });
+  }
+  if (typeof maxTextChars === 'number' && normalizedText.length > maxTextChars) {
+    throw new ContentError({
+      code: 'RISK_TEXT_TOO_LARGE',
+      stage: 'risk-classifier',
+      file: options.file ?? null,
+      message: `风险判定文本超过上限: ${normalizedText.length} > ${maxTextChars} 字符`,
+      hint: '拆分文章后重新判定',
+      details: { length: normalizedText.length, maxTextChars },
+    });
+  }
+
+  const evalOptions = { normalization, quarantine: limits };
+  const matched = (config.categories ?? [])
+    .map((category) => matchCategory(category, normalizedText, evalOptions))
+    .filter((result) => result.matched)
+    .sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id));
+
+  const quarantineMatches = matched.filter((m) => m.action === 'quarantine');
+  const warning = looksLikeWarning(config, normalizedText, evalOptions);
+  const promotionSignalCount = warning.promotionSignalCount;
+  const riskTags = uniqueStrings(matched.flatMap((m) => m.riskTags));
+  const reasons = [];
+  let decision;
+  let action;
+
+  if (quarantineMatches.length > 0) {
+    if (warning.isWarning && promotionSignalCount < 2) {
+      decision = 'manual-review';
+      action = 'manual-review';
+      reasons.push(`命中风险类别 ${quarantineMatches.map((m) => `${m.id}(${m.label})`).join('、')}，但检测到欺诈风险提示词 ${warning.cues.join('、')} 且推广信号数 ${promotionSignalCount} < 2，保留人工复核而非直接隔离`);
+    } else {
+      decision = 'quarantine';
+      action = 'quarantine';
+      reasons.push(`命中发布阻断风险类别: ${quarantineMatches.map((m) => `${m.id}(${m.label})`).join('、')}`);
+      if (warning.cues.length > 0) {
+        reasons.push(`同时出现提示类词 ${warning.cues.join('、')}，但推广信号数达到 ${promotionSignalCount}，判定为伪装警示的推广内容`);
+      }
+    }
+  } else if (warning.isWarning) {
+    decision = 'manual-review';
+    action = 'manual-review';
+    reasons.push(`检测到欺诈风险提示词 ${warning.cues.join('、')}，保留为人工复核并记录判定依据`);
+  } else {
+    decision = 'allow';
+    action = 'allow';
+    reasons.push('未命中高风险关键词或组合规则');
+  }
+
+  for (const match of matched.slice(0, 5)) {
+    const kw = match.evidence.keywords.map((e) => e.term).join('、');
+    const combo = match.evidence.combinations.map((e) => e.terms.join('+')).join('、');
+    const parts = [kw && `关键词[${kw}]`, combo && `组合[${combo}]`].filter(Boolean).join('；');
+    if (parts) reasons.push(`${match.id}: ${parts}`);
+  }
+
+  const decisionRule = ACTION_FALLBACK[action];
+  const decisionConfig = { ...decisionRule, ...(config.decisions?.[action] ?? {}) };
+  const evidence = matched.map(({ _allTerms, ...rest }) => rest);
+
+  return {
+    schemaVersion: 1,
+    decidedAt: options.decidedAt ?? new Date().toISOString().slice(0, 10),
+    file: options.file ?? null,
+    decision,
+    action,
+    publishBlocked: decisionConfig.publishBlocked,
+    reviewStatus: decisionConfig.reviewStatus,
+    manualReviewRequired: decisionConfig.manualReviewRequired,
+    category: quarantineMatches[0]?.category ?? (decision === 'manual-review' ? 'informational' : 'other'),
+    riskTags,
+    severity: quarantineMatches[0]?.severity ?? (decision === 'manual-review' ? 'low' : 'none'),
+    promotionSignalCount,
+    warningCues: warning.cues,
+    matchedRules: matched.map((m) => m.id),
+    evidence,
+    reasons,
+  };
+}
+
+export default classifyRisk;
