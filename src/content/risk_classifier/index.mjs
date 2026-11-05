@@ -230,3 +230,54 @@ export function matchCategory(category, normalizedText, options = {}) {
     },
   };
 }
+
+/** Count how many distinct promotion signals are present in the text. */
+export function countPromotionSignals(config, normalizedText, options = {}) {
+  const signals = config.promotionSignals ?? [];
+  let count = 0;
+  for (const signal of signals) {
+    const needle = normalizeRiskText(signal, options);
+    if (needle && normalizedText.includes(needle)) count += 1;
+  }
+  return count;
+}
+
+/**
+ * Detect whether the text is an anti-fraud warning / educational article.
+ * Warning articles must contain a clear warning cue and must not be dominated
+ * by promotional call-to-action language.
+ */
+export function looksLikeWarning(config, normalizedText, options = {}) {
+  const warningCategory = (config.categories ?? []).find((c) => c.id === 'fraud-warning');
+  const warningCues = uniqueStrings([
+    ...(warningCategory?.keywords ?? []),
+    ...(warningCategory?.combinations ?? []).flat(),
+  ]).map((cue) => normalizeRiskText(cue, options));
+  const hitCues = warningCues.filter((cue) => cue && normalizedText.includes(cue));
+  if (hitCues.length === 0) return { isWarning: false, cues: [], promotionSignalCount: 0 };
+  const promotionSignalCount = countPromotionSignals(config, normalizedText, options);
+  return {
+    isWarning: promotionSignalCount < 2,
+    cues: hitCues.slice(0, 5),
+    promotionSignalCount,
+  };
+}
+
+/**
+ * Classify article text and produce a publish decision with full rationale.
+ *
+ * @param {object|string} input Article text or `{ title, body }`.
+ * @param {object} [options]
+ * @param {object} [options.config] Preloaded risk keyword configuration.
+ * @param {string} [options.configPath] Path to load configuration from.
+ * @param {string} [options.file] Article filename/path for diagnostics.
+ * @returns {Promise<object>}
+ */
+export async function classifyRisk(input, options = {}) {
+  const config = options.config
+    ? assertValidRiskKeywords(options.config)
+    : await loadRiskKeywords(options.configPath ?? DEFAULT_RISK_KEYWORDS_PATH);
+  return classifyRiskSync(input, { ...options, config });
+}
+
+/** Synchronous variant for callers holding an already-loaded configuration. */
