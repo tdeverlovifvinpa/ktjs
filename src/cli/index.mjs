@@ -188,3 +188,39 @@ export async function runQuarantineList(options = {}) {
   }
   return { payload, output: renderReport(payload, format) };
 }
+
+/** Dispatch a parsed command, returning `{ exitCode, output }`. */
+export async function execute(argv = []) {
+  const options = parseArgs(argv);
+  if (options.help || options.codes) {
+    return { exitCode: 0, output: options.codes ? `${JSON.stringify(describeErrorCodes(), null, 2)}\n` : USAGE };
+  }
+  try {
+    if (options.command === 'check') {
+      const { report, output } = await runCheck(options);
+      return { exitCode: report.passed ? 0 : 1, output };
+    }
+    if (options.command === 'report') {
+      const { report, output } = await runReport(options);
+      return { exitCode: report.passed ? 0 : 1, output };
+    }
+    if (options.command === 'quarantine-list') {
+      const { payload, output } = await runQuarantineList(options);
+      return { exitCode: payload.invalid > 0 ? 1 : 0, output };
+    }
+    return { exitCode: 1, output: `${USAGE}\n` };
+  } catch (err) {
+    const code = err?.code && ERROR_CODES[err.code] ? err.code : 'INVALID_OPTION';
+    return {
+      exitCode: 1,
+      output: `[error] [cli/${code}] ${err instanceof Error ? err.message : String(err)}\n`,
+    };
+  }
+}
+
+// CLI entrypoint
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { exitCode, output } = await execute(process.argv.slice(2));
+  process.stdout.write(output);
+  process.exitCode = exitCode;
+}
