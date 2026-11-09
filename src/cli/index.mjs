@@ -132,3 +132,59 @@ export function describeErrorCodes() {
 }
 
 /** Execute the `check` command. */
+export async function runCheck(options = {}) {
+  const report = await validateContent(options);
+  const format = options.format ?? 'json';
+  if (format === 'text') {
+    const s = report.summary;
+    const lines = [
+      `[check] ${report.mode} 模式: ${s.valid}/${s.total} 有效, ${s.quarantined} 隔离, ${s.manualReview} 待复核, ${s.failed} 失败, ${s.blocking} 阻断项`,
+      formatDiagnosticsText(report.diagnostics),
+    ];
+    return { report, output: `${lines.join('\n')}\n` };
+  }
+  return { report, output: renderReport(report, format) };
+}
+
+/** Execute the `report` command and persist the audit report. */
+export async function runReport(options = {}) {
+  const report = await validateContent(options);
+  const format = options.format === 'json' ? 'json' : 'markdown';
+  const filePath = await writeReport(report, {
+    format,
+    dir: options.reportDir ?? DEFAULT_REPORTS_DIR,
+    fileName: options.out ?? null,
+  });
+  const output = format === 'json'
+    ? renderReport(report, 'json')
+    : JSON.stringify({ reportPath: filePath, passed: report.passed, summary: report.summary }, null, 2) + '\n';
+  return { report, filePath, output };
+}
+
+/** Execute the `quarantine-list` command. */
+export async function runQuarantineList(options = {}) {
+  const dir = options.quarantineDir ?? DEFAULT_QUARANTINE_DIR;
+  const { records, diagnostics } = await inspectQuarantineRecords(dir);
+  const payload = {
+    schemaVersion: 1,
+    command: 'quarantine-list',
+    generatedAt: new Date().toISOString(),
+    directory: dir,
+    count: records.length,
+    invalid: diagnostics.length,
+    records,
+    diagnostics,
+  };
+  const format = options.format ?? 'json';
+  if (format === 'text') {
+    const lines = [`[quarantine-list] ${records.length} 条记录, ${diagnostics.length} 条无效`];
+    for (const rec of records) {
+      lines.push(`  ${rec.id} [${rec.decision}] ${rec.originalPath} (${rec.severity}) ${formatDiagnostic({
+        severity: 'info', stage: 'quarantine', code: rec.decision, file: rec.id, location: null, message: (rec.matchedRules ?? []).join(', '), hint: null,
+      })}`);
+    }
+    for (const d of diagnostics) lines.push(`  ${formatDiagnostic(d)}`);
+    return { payload, output: `${lines.join('\n')}\n` };
+  }
+  return { payload, output: renderReport(payload, format) };
+}
