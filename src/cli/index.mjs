@@ -58,3 +58,77 @@ const USAGE = `用法: node src/cli/index.mjs <check|report|quarantine-list> [�
 `;
 
 /** Parse CLI arguments into a deterministic options object. */
+export function parseArgs(argv = []) {
+  const options = {
+    command: null,
+    dir: DEFAULT_ARTICLES_DIR,
+    files: null,
+    limit: null,
+    strict: false,
+    mode: null,
+    format: null,
+    includeQuarantine: true,
+    out: null,
+    reportDir: DEFAULT_REPORTS_DIR,
+    quarantineDir: DEFAULT_QUARANTINE_DIR,
+    help: false,
+    codes: false,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--help' || arg === '-h') options.help = true;
+    else if (arg === '--strict') options.strict = true;
+    else if (arg === '--no-quarantine') options.includeQuarantine = false;
+    else if (arg === '--codes') options.codes = true;
+    else if (arg === '--dir') options.dir = path.resolve(argv[++i] ?? DEFAULT_ARTICLES_DIR);
+    else if (arg === '--file') {
+      options.files = options.files ?? [];
+      const value = argv[++i];
+      if (!value) throw new Error('--file 需要一个文件名');
+      options.files.push(value);
+    } else if (arg === '--limit') {
+      const value = Number(argv[++i]);
+      if (!Number.isInteger(value) || value < 0) throw new Error('--limit 需要非负整数');
+      options.limit = value;
+    } else if (arg === '--mode') {
+      const value = argv[++i];
+      if (!VALIDATION_MODES.includes(value)) throw new Error(`不支持的校验模式: ${value}`);
+      options.mode = value;
+    } else if (arg === '--format') {
+      options.format = argv[++i] ?? 'json';
+      if (!['json', 'markdown', 'md', 'text'].includes(options.format)) {
+        throw new Error(`不支持的输出格式: ${options.format}`);
+      }
+    } else if (arg === '--out') {
+      options.out = argv[++i];
+      if (!options.out) throw new Error('--out 需要一个文件路径');
+    } else if (arg === '--report-dir') {
+      options.reportDir = path.resolve(argv[++i] ?? DEFAULT_REPORTS_DIR);
+    } else if (arg === '--quarantine-dir') {
+      options.quarantineDir = path.resolve(argv[++i] ?? DEFAULT_QUARANTINE_DIR);
+    } else if (arg.startsWith('-')) {
+      throw new Error(`未知参数: ${arg}`);
+    } else if (!options.command) {
+      if (!COMMANDS.includes(arg)) throw new Error(`未知命令: ${arg}`);
+      options.command = arg;
+    } else {
+      throw new Error(`多余的位置参数: ${arg}`);
+    }
+  }
+  options.format = options.format ?? (options.command === 'report' ? 'markdown' : 'json');
+  if (options.command === 'report' && options.format === 'text') {
+    throw new Error('report 命令仅支持 json 或 markdown 格式');
+  }
+  return options;
+}
+
+/** Build a deterministic error code catalog payload. */
+export function describeErrorCodes() {
+  return {
+    schemaVersion: 1,
+    count: Object.keys(ERROR_CODES).length,
+    codes: Object.fromEntries(Object.keys(ERROR_CODES).map((code) => [code, ERROR_CODE_DESCRIPTIONS[code] ?? code])),
+  };
+}
+
+/** Execute the `check` command. */
