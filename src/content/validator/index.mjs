@@ -65,3 +65,69 @@ export function locateRiskverdict(article, verdict) {
   }
   return { line: 1, column: 1 };
 }
+
+/** Collect .md files in deterministic order. */
+export async function listArticleFiles(dir = DEFAULT_ARTICLES_DIR) {
+  const info = await stat(dir).catch(() => null);
+  if (!info || !info.isDirectory()) {
+    throw new Error(`目标目录不存在或不是目录: ${dir}`);
+  }
+  const entries = await readdir(dir, { withFileTypes: true });
+  return entries
+    .filter((e) => e.isFile() && e.name.toLowerCase().endsWith('.md'))
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+}
+
+/** Read on-disk quarantine records and validate their structural integrity. */
+export async function inspectQuarantineRecords(dir = DEFAULT_QUARANTINE_DIR, options = {}) {
+  const records = [];
+  const diagnostics = [];
+  const info = await stat(dir).catch(() => null);
+  if (!info || !info.isDirectory()) return { records, diagnostics };
+
+  const files = (await readdir(dir, { withFileTypes: true }))
+    .filter((e) => e.isFile() && e.name.toLowerCase().endsWith('.json'))
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+
+  const shaByPath = options.shaByPath ?? new Map();
+
+  for (const name of files) {
+    const abs = path.join(dir, name);
+    let raw;
+    try {
+      raw = await readFile(abs, 'utf8');
+    } catch (err) {
+      diagnostics.push(diagnosticFromError(err, { file: name, stage: 'quarantine', code: 'QUARANTINE_RECORD_INVALID' }));
+      continue;
+    }
+    try {
+      const record = JSON.parse(raw);
+      assertValidQuarantineRecord(record);
+      records.push({ file: name, ...record });
+      const expected = shaByPath.get(record.originalPath);
+      if (expected && expected !== record.originalSha256) {
+        diagnostics.push(createDiagnostic({
+          code: 'QUARANTINE_RECORD_STALE',
+          stage: 'quarantine',
+          message: `隔离记录 SHA-256 与当前原文不一致: ${record.originalPath}`,
+          file: name,
+          hint: '原文可能已变更，请重新执行风险判定并生成隔离记录',
+          details: { originalPath: record.originalPath, expected, actual: record.originalSha256 },
+        }));
+      }
+    } catch (err) {
+      const message = err instanceof SyntaxError ? `隔离记录 JSON 无效: ${err.message}` : err.message;
+      diagnostics.push(createDiagnostic({
+        code: 'QUARANTINE_RECORD_INVALID',
+        stage: 'quarantine',
+        message,
+        file: name,
+        hint: '检查隔离记录格式或使用 quarantine 命令重新生成',
+        details: { cause: err instanceof SyntaxError ? 'SyntaxError' : err.name },
+      }));
+    }
+  }
+  return { records, diagnostics };
+}
