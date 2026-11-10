@@ -149,3 +149,10 @@ export const ERROR_CODE_DESCRIPTIONS = Object.freeze({
   QUARANTINE_RECORD_INVALID: '隔离记录格式无效',
   REPORT_WRITE_FAILED: '审计报告写入失败',
 });
+
+/** Render a report in the requested format. */
+export function renderReport(report, format = 'json') {
+  if (format === 'json') return renderJsonReport(report);
+  if (format === 'markdown' || format === 'md') return renderMarkdownReport(report);
+  throw new Error(`不支持的报告格式: ${format}（仅支持 json 或 markdown）`);
+}
