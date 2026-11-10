@@ -156,3 +156,24 @@ export function renderReport(report, format = 'json') {
   if (format === 'markdown' || format === 'md') return renderMarkdownReport(report);
   throw new Error(`不支持的报告格式: ${format}（仅支持 json 或 markdown）`);
 }
+
+/** Write a report to disk, creating parent directories as needed. */
+export async function writeReport(report, { format = 'json', dir = DEFAULT_REPORTS_DIR, fileName = null } = {}) {
+  const ext = format === 'json' ? 'json' : 'md';
+  const name = fileName ?? `audit-${report.command ?? 'check'}-${report.mode ?? 'lenient'}-${report.checkedAt.slice(0, 10)}.${ext}`;
+  const target = path.isAbsolute(name) ? name : path.join(dir, name);
+  const content = renderReport(report, format);
+  try {
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, content, 'utf8');
+  } catch (err) {
+    throw new Error(`报告写入失败 (${target}): ${err.message}`, { cause: err });
+  }
+  return target;
+}
+
+/** Format diagnostics as compact text lines for CLI stdout. */
+export function formatDiagnosticsText(diagnostics) {
+  if (diagnostics.length === 0) return '无诊断信息';
+  return diagnostics.map((d) => `  ${formatDiagnostic(d)}`).join('\n');
+}
