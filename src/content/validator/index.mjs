@@ -131,3 +131,98 @@ export async function inspectQuarantineRecords(dir = DEFAULT_QUARANTINE_DIR, opt
   }
   return { records, diagnostics };
 }
+
+/**
+ * Validate a single article into a structured result plus diagnostics.
+ * @param {string} absPath
+ * @param {object} context Loaded rules, risk config, mode, and hash map.
+ */
+export async function validateArticle(absPath, context = {}) {
+  const file = path.basename(absPath);
+  const diagnostics = [];
+  const baseOptions = { rules: context.rules, riskKeywords: { config: context.riskKeywords } };
+  let article;
+  try {
+    article = await processFile(absPath, baseOptions);
+  } catch (err) {
+    diagnostics.push(diagnosticFromError(err, { file, stage: 'validator' }));
+    return {
+      file,
+      status: 'failed',
+      article: null,
+      verdict: null,
+      diagnostics,
+      blocking: diagnostics.some((d) => isBlockingIssue(d, context)),
+    };
+  }
+
+  if (context.shaByPath instanceof Map) {
+    context.shaByPath.set(`data/legacy/articles/${article.fileName}`, article.sha256);
+  }
+
+  const verdict = article.risk ?? classifyRiskSync(
+    { title: article.title, body: [article.heading, article.body].filter(Boolean).join('\n') },
+    { config: context.riskKeywords, file: article.fileName, decidedAt: context.decidedAt },
+  );
+
+  const location = locateRiskverdict(article, verdict);
+  const riskDiag = (code, message, extra = {}) => createDiagnostic({
+    code,
+    stage: 'risk-classifier',
+    severity: 'error',
+    message,
+    file,
+    line: location.line,
+    column: location.column,
+    hint: extra.hint ?? null,
+    strictOnly: extra.strictOnly ?? false,
+    details: {
+      decision: verdict.decision,
+      severity: verdict.severity,
+      category: verdict.category,
+      matchedRules: verdict.matchedRules,
+      ...(extra.details ?? {}),
+    },
+  });
+
+  if (verdict.decision === 'quarantine') {
+    diagnostics.push(riskDiag(
+      'HIGH_RISK_UNRESOLVED',
+      `命中高风险发布阻断规则: ${verdict.matchedRules.join('、') || verdict.reasons[0]}`,
+      { hint: '高风险内容必须隔离或移除后才允许发布' },
+    ));
+  } else if (verdict.decision === 'manual-review') {
+    diagnostics.push(riskDiag(
+      'MANUAL_REVIEW_REQUIRED',
+      `需要人工复核: ${verdict.reasons[0]}`,
+      { strictOnly: true, hint: '使用 --strict 模式可在 CI 中阻断待人工复核条目' },
+    ));
+  }
+
+  for (const change of article.changes ?? []) {
+    diagnostics.push(createDiagnostic({
+      code: 'ARTICLE_INVALID',
+      stage: change.stage ?? 'normalizer',
+      severity: 'warning',
+      message: `内容已归一化: ${change.message ?? change.code ?? '格式调整'}`,
+      file,
+      hint: '原始文件未修改，仅输出规范化描述符',
+      details: { change },
+    }));
+  }
+
+  const status = verdict.decision === 'quarantine'
+    ? 'quarantined'
+    : verdict.decision === 'manual-review'
+      ? 'manual-review'
+      : 'valid';
+
+  return {
+    file,
+    status,
+    article,
+    verdict,
+    diagnostics,
+    blocking: diagnostics.some((d) => isBlockingIssue(d, context)),
+  };
+}
