@@ -226,3 +226,17 @@ export async function validateArticle(absPath, context = {}) {
     blocking: diagnostics.some((d) => isBlockingIssue(d, context)),
   };
 }
+
+/**
+ * Run the unified validation core over an article directory or explicit file list.
+ * @param {object} [options]
+ * @param {string} [options.dir] Article directory
+ * @param {string[]} [options.files] Explicit filenames or absolute paths
+ * @param {number|null} [options.limit] Maximum number of files to check
+ * @param {boolean} [options.strict] Strict mode (unresolved manual-review blocks)
+ * @param {'lenient'|'strict'} [options.mode] Mode alias
+ * @param {boolean} [options.includeQuarantine] Audit quarantine records too
+ * @param {string} [options.quarantineDir] Quarantine record directory
+ * @param {object} [options.rules] Preloaded content rules
+ * @param {object} [options.riskKeywords] Preloaded risk keyword config
+ */
