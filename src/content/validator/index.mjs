@@ -240,3 +240,70 @@ export async function validateArticle(absPath, context = {}) {
  * @param {object} [options.rules] Preloaded content rules
  * @param {object} [options.riskKeywords] Preloaded risk keyword config
  */
+export async function validateContent(options = {}) {
+  const mode = resolveMode(options);
+  const strict = mode === 'strict';
+  const context = {
+    rules: options.rules ?? await loadContentRules(),
+    riskKeywords: options.riskKeywords ?? await loadRiskKeywords(),
+    strict,
+    mode,
+    decidedAt: options.decidedAt,
+    shaByPath: new Map(),
+  };
+  const dir = options.dir ?? DEFAULT_ARTICLES_DIR;
+  const targets = options.files ?? await listArticleFiles(dir);
+  const selected = options.limit === null || options.limit === undefined
+    ? targets
+    : targets.slice(0, options.limit);
+
+  const results = [];
+  const diagnostics = [];
+  for (const name of selected) {
+    const abs = path.isAbsolute(name) ? name : path.join(dir, name);
+    const result = await validateArticle(abs, context);
+    results.push(result);
+    diagnostics.push(...result.diagnostics);
+  }
+
+  let quarantineRecords = [];
+  if (options.includeQuarantine !== false) {
+    const audit = await inspectQuarantineRecords(
+      options.quarantineDir ?? DEFAULT_QUARANTINE_DIR,
+      { shaByPath: context.shaByPath },
+    );
+    quarantineRecords = audit.records;
+    diagnostics.push(...audit.diagnostics);
+  }
+
+  const blocking = diagnostics.filter((d) => isBlockingIssue(d, context));
+  const summary = {
+    total: results.length,
+    valid: results.filter((r) => r.status === 'valid').length,
+    quarantined: results.filter((r) => r.status === 'quarantined').length,
+    manualReview: results.filter((r) => r.status === 'manual-review').length,
+    failed: results.filter((r) => r.status === 'failed').length,
+    normalized: results.filter((r) => (r.article?.changes?.length ?? 0) > 0).length,
+    errors: diagnostics.filter((d) => d.severity === 'error').length,
+    warnings: diagnostics.filter((d) => d.severity === 'warning').length,
+    blocking: blocking.length,
+    quarantineRecords: quarantineRecords.length,
+  };
+
+  return {
+    schemaVersion: VALIDATOR_VERSION,
+    command: 'check',
+    mode,
+    strict,
+    checkedAt: new Date().toISOString(),
+    directory: dir,
+    summary,
+    passed: blocking.length === 0,
+    results,
+    diagnostics,
+    quarantineRecords,
+    errorCodes: Object.keys(ERROR_CODES),
+  };
+}
+
+export default validateContent;
