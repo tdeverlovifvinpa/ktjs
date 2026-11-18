@@ -49,3 +49,40 @@ export function formatLocation({ line = null, column = null, offset = null } = {
   if (offset !== null) parts.push(`byte ${offset}`);
   return parts.join(', ');
 }
+
+/**
+ * Build a JSON-serializable diagnostic.
+ * `strictOnly` marks issues that block CI only in strict mode (unresolved risk).
+ */
+export function createDiagnostic({
+  code,
+  stage = 'validator',
+  severity = 'error',
+  message,
+  file = null,
+  line = null,
+  column = null,
+  offset = null,
+  hint = null,
+  strictOnly = false,
+  details = {},
+}) {
+  if (!ERROR_CODES[code]) {
+    throw new ContentError({ code: 'INVALID_OPTION', stage: 'cli', message: `未知诊断错误码: ${String(code)}` });
+  }
+  return {
+    code,
+    stage,
+    severity,
+    blocking: severity === 'error' && !strictOnly,
+    strictOnly: Boolean(strictOnly),
+    message,
+    file,
+    line,
+    column,
+    offset,
+    location: formatLocation({ line, column, offset }),
+    hint,
+    details: { ...details },
+  };
+}
