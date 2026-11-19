@@ -86,3 +86,24 @@ export function createDiagnostic({
     details: { ...details },
   };
 }
+
+/** Convert any ContentError-like value into a diagnostic tied to a file. */
+export function diagnosticFromError(err, { file = null, stage = null, severity = 'error', strictOnly = false } = {}) {
+  const e = isContentError(err)
+    ? err
+    : toContentError(err, { stage: stage ?? 'loader', file, code: 'ARTICLE_INVALID' });
+  const code = ERROR_CODES[e.code] ? e.code : 'ARTICLE_INVALID';
+  return createDiagnostic({
+    code,
+    stage: stage ?? e.stage ?? 'validator',
+    severity,
+    message: e.message,
+    file: file ?? e.file ?? null,
+    line: e.line ?? null,
+    column: e.column ?? null,
+    offset: e.offset ?? null,
+    hint: e.hint ?? null,
+    strictOnly,
+    details: e.details ?? {},
+  });
+}
