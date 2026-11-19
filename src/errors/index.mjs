@@ -107,3 +107,18 @@ export function diagnosticFromError(err, { file = null, stage = null, severity =
     details: e.details ?? {},
   });
 }
+
+/** True when a diagnostic causes a non-zero exit in the requested mode. */
+export function isBlockingIssue(issue, { strict = false } = {}) {
+  return issue.blocking === true || (strict === true && issue.strictOnly === true);
+}
+
+/** Human-readable single-line rendering of a diagnostic. */
+export function formatDiagnostic(issue) {
+  const parts = [`[${issue.severity}] [${issue.stage}/${issue.code}]`];
+  if (issue.file) parts.push(issue.file);
+  if (issue.location) parts.push(`(${issue.location})`);
+  parts.push(issue.message);
+  if (issue.hint) parts.push(`提示: ${issue.hint}`);
+  return parts.join(' ');
+}
