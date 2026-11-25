@@ -91,3 +91,32 @@ export function utf8Bom(text) {
 }
 
 /** Build a UTF-16LE BOM buffer. */
+export function utf16LeBom(text) {
+  return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+}
+
+/** Build a UTF-16BE BOM buffer. */
+export function utf16BeBom(text) {
+  const body = Buffer.from(text, 'utf16le');
+  body.swap16();
+  return Buffer.concat([Buffer.from([0xfe, 0xff]), body]);
+}
+
+/** Build an intentionally invalid UTF-8 buffer (GBK-like lead byte + continuation). */
+export function invalidUtf8(text = '# 标题\n', badByte = 0xb0) {
+  return Buffer.concat([Buffer.from(text, 'utf8'), Buffer.from([badByte, 0xa1]), Buffer.from('\n', 'utf8')]);
+}
+
+/** Write a fixture file into `dir`, creating parent directories as needed. */
+export async function writeFixture(dir, fileName, content) {
+  await mkdir(dir, { recursive: true });
+  const target = path.join(dir, fileName);
+  const buf = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
+  await writeFile(target, buf);
+  return target;
+}
+
+/**
+ * Materialize a deterministic fixture article directory for CLI integration tests.
+ * Returns `{ dir, files }` where `files` maps friendly keys to filenames.
+ */
