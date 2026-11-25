@@ -77,3 +77,40 @@ test('assertLoadableFileName enforces extension and length limits', async () => 
   expectCode(() => assertLoadableFileName(`${'长'.repeat(limits.maxFilenameChars)}.md`, { rules }), 'FILENAME_TOO_LONG');
   expectCode(() => assertLoadableFileName(`${'a'.repeat(limits.maxFilenameBytes)}.md`, { rules }), 'FILENAME_TOO_LONG');
 });
+
+test('loadBuffer reports empty, whitespace-only, and encoding errors with locations', () => {
+  const name = REAL_FILENAMES[0];
+  expectCode(() => loadBuffer(Buffer.alloc(0), { name }), 'EMPTY_FILE');
+  expectCode(() => loadBuffer(Buffer.from('  \r\n\t '), { name }), 'WHITESPACE_ONLY_FILE');
+  expectCode(() => loadBuffer(utf8Bom(' \uFEFF '), { name }), 'WHITESPACE_ONLY_FILE');
+  expectCode(() => loadBuffer(invalidUtf8('# 标题\n'), { name }), 'INVALID_UTF8');
+  expectCode(() => loadBuffer(Buffer.concat([UTF32LE_BOM, Buffer.from('ab\0\0', 'utf8')]), { name }), 'UNSUPPORTED_ENCODING');
+  expectCode(() => loadBuffer(utf16LeBom('').subarray(0, 2), { name }), 'EMPTY_FILE');
+  expectCode(() => loadBuffer(Buffer.concat([UTF16LE_BOM, Buffer.from([0x41])]), { name }), 'INVALID_UTF8');
+  expectCode(() => loadBuffer(Buffer.alloc(8 * 1024 * 1024 + 1, 0x61), { name }), 'FILE_TOO_LARGE');
+  expectCode(() => loadBuffer('not a buffer', { name }), 'READ_FAILED');
+
+  const err = assert.throws(() => loadBuffer(invalidUtf8('# 标题\n'), { name }), ContentError);
+  assert.equal(err.stage, 'loader');
+  assert.equal(err.line, 2);
+  assert.equal(err.column, 1);
+  assert.equal(typeof err.offset, 'number');
+  assert.equal(err.location, `line ${err.line}, column ${err.column}, byte ${err.offset}`);
+  assert.deepEqual(err.toJSON().code, 'INVALID_UTF8');
+});
+
+test('loadBuffer decodes BOM and UTF-16 payloads and computes sha256', () => {
+  const name = REAL_FILENAMES[0];
+  for (const [buf, encoding] of [
+    [Buffer.from(BODIES.informational, 'utf8'), 'utf-8'],
+    [utf8Bom(BODIES.informational), 'utf-8-bom'],
+    [utf16LeBom(BODIES.informational), 'utf-16le-bom'],
+    [utf16BeBom(BODIES.informational), 'utf-16be-bom'],
+  ]) {
+    const loaded = loadBuffer(buf, { name });
+    assert.equal(loaded.encoding, encoding);
+    assert.equal(loaded.bytes, buf.length);
+    assert.match(loaded.sha256, /^[a-f0-9]{64}$/);
+    assert.ok(loaded.text.includes('阅读笔记'));
+  }
+});
