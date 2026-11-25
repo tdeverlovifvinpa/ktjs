@@ -64,3 +64,30 @@ export const FILENAME_ERROR_CASES = Object.freeze([
   { fileName: '2026 非Markdown文件.txt', code: 'INVALID_EXTENSION' },
   { fileName: '', code: 'INVALID_EXTENSION' },
 ]);
+
+/** Tolerated separator variants that must parse into identical title/publisher. */
+export const SEPARATOR_VARIANTS = Object.freeze([
+  { fileName: '2026 抖音速览彩票平台--央视投票.md', separator: '--' },
+  { fileName: '2026 抖音速览彩票平台——央视投票.md', separator: '——' },
+  { fileName: '2026 抖音速览彩票平台–央视投票.md', separator: '–' },
+  { fileName: '2026 抖音速览彩票平台—央视投票.md', separator: '—' },
+  { fileName: '2026 抖音速览彩票平台－央视投票.md', separator: '--' },
+]);
+
+/** Common body texts used across classification and CLI tests. */
+export const BODIES = Object.freeze({
+  promo: '# 彩票大小单双导师带赚\n\n加微信领取回血计划，包赚包赔，点击注册领取首存返利。',
+  warning: '# 网络彩票大小单双骗局风险提示\n\n警惕黑平台与导师带赚骗局，注意资金安全，防骗请勿转账。',
+  negation: '# 不参与彩票大小单双推广\n\n本文不提供导师带赚，也不承诺稳赚包赔，仅作风险提示与防骗科普。',
+  disguisedWarning: '# 曝光导师带赚骗局\n\n点击注册、官网开户首存返利，包赚包赔稳赚不赔，速来加QQ。',
+  informational: '# 如何在家整理阅读笔记\n\n按主题归档资料，定期回顾摘要，保持固定的阅读习惯。',
+  duplicateHeading: '# 重复标题\n\n# 重复标题\n\n正文第一段。\n\n# 重复标题\n\n正文第二段。',
+  longTitle: '# ' + '超长标题'.repeat(60) + '\n\n正文内容。',
+});
+
+/** Build a UTF-8 BOM + Chinese text buffer. */
+export function utf8Bom(text) {
+  return Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text, 'utf8')]);
+}
+
+/** Build a UTF-16LE BOM buffer. */
