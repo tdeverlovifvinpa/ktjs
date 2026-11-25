@@ -52,3 +52,28 @@ test('validateUtf8 accepts valid ASCII/Chinese/emoji and pinpoints invalid seque
   assert.equal(result.offset, Buffer.from('# 标题\n', 'utf8').length);
   assert.deepEqual(offsetToLineColumn(bad, result.offset), { line: 2, column: 1 });
 });
+
+test('detectBom and decodeBuffer handle supported encodings and reject UTF-32 / odd UTF-16', () => {
+  assert.equal(detectBom(utf8Bom('hi')), 'utf-8-bom');
+  assert.equal(detectBom(utf16LeBom('hi')), 'utf-16le-bom');
+  assert.equal(detectBom(utf16BeBom('hi')), 'utf-16be-bom');
+  assert.equal(detectBom(Buffer.concat([UTF32LE_BOM, Buffer.alloc(4)])), 'utf-32le-bom');
+  assert.equal(detectBom(Buffer.concat([UTF32BE_BOM, Buffer.alloc(4)])), 'utf-32be-bom');
+  assert.equal(detectBom(Buffer.from('plain')), null);
+
+  assert.equal(decodeBuffer(utf8Bom('# 标题'), 'utf-8-bom'), '\uFEFF# 标题');
+  assert.equal(decodeBuffer(utf16LeBom('# 标题'), 'utf-16le-bom'), '# 标题');
+  assert.equal(decodeBuffer(utf16BeBom('# 标题'), 'utf-16be-bom'), '# 标题');
+  expectCode(() => decodeBuffer(utf16BeBom('abc').subarray(0, 5), 'utf-16be-bom'), 'INVALID_UTF8');
+  expectCode(() => decodeBuffer(Buffer.from('abc'), 'utf-32le-bom'), 'UNSUPPORTED_ENCODING');
+});
+
+test('assertLoadableFileName enforces extension and length limits', async () => {
+  const rules = await import('../../src/content/schema/index.mjs').then((m) => m.loadContentRules());
+  const limits = resolveParsingLimits(rules);
+  assert.equal(assertLoadableFileName(REAL_FILENAMES[0], { rules }), REAL_FILENAMES[0]);
+  expectCode(() => assertLoadableFileName('article.txt', { rules }), 'INVALID_EXTENSION');
+  expectCode(() => assertLoadableFileName('', { rules }), 'INVALID_EXTENSION');
+  expectCode(() => assertLoadableFileName(`${'长'.repeat(limits.maxFilenameChars)}.md`, { rules }), 'FILENAME_TOO_LONG');
+  expectCode(() => assertLoadableFileName(`${'a'.repeat(limits.maxFilenameBytes)}.md`, { rules }), 'FILENAME_TOO_LONG');
+});
