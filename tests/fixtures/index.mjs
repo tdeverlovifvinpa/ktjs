@@ -25,3 +25,42 @@ export const REAL_FILENAMES = Object.freeze([
 ]);
 
 /** Expected source / decision hints for representative corpus filenames. */
+export const CORPUS_CASES = Object.freeze([
+  {
+    fileName: '2026 抖音经验辑要彩票大小双单导师带计划稳赚--美股财经.md',
+    source: 'douyin',
+    publisher: '美股财经',
+    decision: 'quarantine',
+  },
+  {
+    fileName: '2026 抖音专题通报网络彩票大小单双骗局--电商观察.md',
+    source: 'douyin',
+    publisher: '电商观察',
+    decision: 'manual-review',
+  },
+  {
+    fileName: '2026 百科汇总：导师一对一带赚钱彩票计划--阆中财经.md',
+    source: 'baidu',
+    publisher: '阆中财经',
+    decision: 'quarantine',
+  },
+  {
+    fileName: '2026彩民辰策：３彩票大小双单计划--商业博览.md',
+    source: 'unknown',
+    publisher: '商业博览',
+    decision: 'quarantine',
+  },
+]);
+
+/** Boundary filename cases with their expected parser error code. */
+export const FILENAME_ERROR_CASES = Object.freeze([
+  { fileName: '2026 缺少分隔符测试财经.md', code: 'MISSING_SEPARATOR' },
+  { fileName: '2026 重复分隔符--测试财经--歧义.md', code: 'AMBIGUOUS_SEPARATOR' },
+  { fileName: '2026 分隔符前为空--测试财经.md', code: 'EMPTY_SEGMENT' },
+  { fileName: '2026 分隔符后为空--.md', code: 'EMPTY_SEGMENT' },
+  { fileName: '2026-13-40 非法日期前缀--测试财经.md', code: 'INVALID_DATE_PREFIX' },
+  { fileName: `${'长'.repeat(175)}--测试财经.md`, code: 'FILENAME_TOO_LONG' },
+  { fileName: '2026 非法:字符--测试财经.md', code: 'INVALID_FILENAME_CHARS' },
+  { fileName: '2026 非Markdown文件.txt', code: 'INVALID_EXTENSION' },
+  { fileName: '', code: 'INVALID_EXTENSION' },
+]);
