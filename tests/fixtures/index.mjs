@@ -120,3 +120,37 @@ export async function writeFixture(dir, fileName, content) {
  * Materialize a deterministic fixture article directory for CLI integration tests.
  * Returns `{ dir, files }` where `files` maps friendly keys to filenames.
  */
+export async function createArticleFixtureDir(rootDir) {
+  const dir = path.join(rootDir, 'articles');
+  const files = {
+    promo: '2026 抖音经验辑要彩票大小双单导师带计划稳赚--美股财经.md',
+    warning: '2026 抖音专题通报网络彩票大小单双骗局--电商观察.md',
+    negation: '2026 否定语境：不参与彩票大小单双也不承诺稳赚--测试财经.md',
+    informational: '2026 日常观察：如何整理阅读笔记--测试财经.md',
+    duplicateHeading: '2026 重复标题：公告摘要--测试财经.md',
+    invalidEncoding: '2026 编码异常：非法字节样本--测试财经.md',
+    emptyFile: '2026 空文件：零字节样本--测试财经.md',
+    whitespace: '2026 空白正文：仅空格样本--测试财经.md',
+    normalized: '2026 归一化：全角与零宽字符--测试财经.md',
+    ambiguous: '2026 重复分隔符--测试财经--歧义.md',
+    missingSeparator: '2026 缺少分隔符测试财经.md',
+    toleratedSeparator: '2026 抖音速览彩票平台——央视投票.md',
+  };
+  await writeFixture(dir, files.promo, BODIES.promo);
+  await writeFixture(dir, files.warning, BODIES.warning);
+  await writeFixture(dir, files.negation, BODIES.negation);
+  await writeFixture(dir, files.informational, BODIES.informational);
+  await writeFixture(dir, files.duplicateHeading, BODIES.duplicateHeading);
+  await writeFixture(dir, files.invalidEncoding, invalidUtf8('# 标题\n'));
+  await writeFixture(dir, files.emptyFile, Buffer.alloc(0));
+  await writeFixture(dir, files.whitespace, '   \r\n\t  \n');
+  await writeFixture(
+    dir,
+    files.normalized,
+    utf8Bom('\uFEFF2026 归一化：全角ＡＢＣ\u200B测试\r\n\r\n# 正文标题\r\n\u00A0中文\u3000内容\r\n'),
+  );
+  await writeFixture(dir, files.ambiguous, '# 歧义分隔符\n');
+  await writeFixture(dir, files.missingSeparator, '# 缺少分隔符\n');
+  await writeFixture(dir, files.toleratedSeparator, BODIES.informational);
+  return { dir, files };
+}
