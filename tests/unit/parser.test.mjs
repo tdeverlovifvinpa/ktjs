@@ -124,3 +124,38 @@ test('extractHeading and parseBody handle duplicate headings, long headings, and
   assert.ok(long.lines > 0);
   assert.equal(parseBody('').lines, 0);
 });
+
+test('normalizer helpers clean BOM, full-width ASCII, zero-width, NBSP, CRLF and reject controls', () => {
+  assert.equal(toHalfWidthAscii('ＡＢＣ１２３'), 'ABC123');
+  assert.equal(stripZeroWidth('a\u200Bb\uFEFFc'), 'abc');
+  assert.equal(stripControlChars('a\u0000b\u009Fc'), 'abc');
+
+  const result = normalizeText(utf8Bom('﻿Ａ\u200B　\u00A0测试').toString('utf8'));
+  assert.equal(result.text, 'A 测试');
+  assert.ok(result.changes.includes('bom'));
+  assert.ok(result.changes.includes('zero-width'));
+  assert.ok(result.changes.includes('full-width-ascii'));
+  assert.ok(result.changes.includes('whitespace'));
+
+  const body = normalizeBody('# 标题\r\n\r\n\r\n内容  \r\n');
+  assert.equal(body.body, '# 标题\n\n内容');
+  assert.ok(body.changes.includes('whitespace'));
+  expectCode(() => normalizeText('bad\u0001char'), 'FORBIDDEN_CONTROL_CHAR');
+  expectCode(() => normalizeText(123), 'INVALID_FILENAME_CHARS');
+});
+
+test('parseContent and normalizeParsed merge filename/body changes without mutating input', () => {
+  const parsed = parseContent({
+    name: '2026 抖音ＡＢＣ--财经.md',
+    text: '\uFEFF# 标题\r\n\n正文\r\n',
+  });
+  assert.equal(parsed.title, '抖音ABC');
+  assert.equal(parsed.heading, '标题');
+  assert.equal(parsed.body, '# 标题\n\n正文');
+  assert.ok(parsed.changes.includes('title:full-width-ascii'));
+
+  const normalized = normalizeParsed(parsed);
+  assert.equal(normalized.title, parsed.title);
+  assert.equal(normalized.body, parsed.body);
+  assert.ok(normalized.changes.includes('title:full-width-ascii'));
+});
