@@ -100,3 +100,27 @@ test('parseFileName enforces titleMaxLength and normalizes full-width / zero-wid
   assert.ok(parsed.changes.includes('title:full-width-ascii'));
   assert.ok(parsed.changes.includes('title:whitespace'));
 });
+
+test('parseFileName rejects control characters and full-width separators ambiguity', () => {
+  expectCode(() => parseFileName('2026 测试\u0007标题--财经.md'), 'FORBIDDEN_CONTROL_CHAR');
+  expectCode(() => parseFileName('2026 标题--财经--额外.md'), 'AMBIGUOUS_SEPARATOR');
+  expectCode(() => parseFileName('2026 标题——财经——额外.md'), 'AMBIGUOUS_SEPARATOR');
+  expectCode(() => parseFileName('2026 标题...--财经.md'), 'MISSING_SEPARATOR');
+});
+
+test('extractHeading and parseBody handle duplicate headings, long headings, and normalization', () => {
+  assert.equal(extractHeading('# 标题一\n正文\n# 标题二'), '标题一');
+  assert.equal(extractHeading('没有标题'), null);
+  assert.equal(extractHeading('###### 六级标题'), '六级标题');
+  assert.equal(extractHeading('####### 不是标题'), null);
+  assert.equal(extractHeading('# **加粗** `代码` 标题'), '加粗 代码 标题');
+
+  const dup = parseBody(BODIES.duplicateHeading);
+  assert.equal(dup.heading, '重复标题');
+  assert.ok(dup.body.split('重复标题').length >= 3, 'duplicate headings remain in body');
+
+  const long = parseBody(BODIES.longTitle);
+  assert.equal(long.heading.length, 240);
+  assert.ok(long.lines > 0);
+  assert.equal(parseBody('').lines, 0);
+});
