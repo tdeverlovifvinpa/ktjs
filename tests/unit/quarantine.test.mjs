@@ -97,3 +97,54 @@ test('quarantineArticle separates quarantine from manual-review and allow decisi
   assert.equal(allowed.record, null);
   assert.equal(allowed.filePath, null);
 });
+
+test('persistQuarantineRecord is idempotent and rejects conflicting decisions unless forced', async () => {
+  const dir = await tmp();
+  try {
+    const config = await loadRiskKeywords();
+    const originalPath = `data/legacy/articles/${CORPUS_CASES[0].fileName}`;
+    const record = buildQuarantineRecord({
+      originalPath,
+      originalSha256: SHA_A,
+      verdict: { decision: 'quarantine', publishBlocked: true, reviewStatus: 'quarantined', riskTags: ['spam'], matchedRules: ['illegal-lottery-promotion'], reasons: ['promo'], evidence: [] },
+      options: { quarantinedAt: '2026-12-03' },
+    });
+    const first = await persistQuarantineRecord(record, { dir });
+    assert.equal(first.created, true);
+    const second = await persistQuarantineRecord(record, { dir });
+    assert.equal(second.created, false);
+    assert.equal(second.filePath, first.filePath);
+
+    const conflict = { ...record, originalSha256: SHA_B };
+    await assert.rejects(persistQuarantineRecord(conflict, { dir }), (err) => err.code === 'QUARANTINE_CONFLICT');
+    const forced = await persistQuarantineRecord(conflict, { dir, force: true });
+    assert.equal(forced.created, true);
+    assert.equal(JSON.parse(await readFile(forced.filePath, 'utf8')).originalSha256, SHA_B);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('quarantineFile writes evidence without mutating the original article', async () => {
+  const dir = await tmp();
+  try {
+    const config = await loadRiskKeywords();
+    const name = CORPUS_CASES[0].fileName;
+    const buf = utf8Bom(BODIES.promo);
+    const file = await writeFixture(dir, name, buf);
+    const outDir = path.join(dir, 'quarantined');
+    const saved = await quarantineFile(file, { config, dir: outDir, quarantinedAt: '2026-12-03' });
+    assert.equal(saved.persisted, true);
+    assert.equal(saved.created, true);
+    assert.equal(saved.record.originalPath, `data/legacy/articles/${name}`);
+    assert.equal(saved.record.title.includes('彩票'), true);
+    const parsed = JSON.parse(await readFile(saved.filePath, 'utf8'));
+    assert.equal(parsed.originalSha256, saved.record.originalSha256);
+    assert.deepEqual(await readFile(file), buf, 'original article bytes preserved');
+
+    const again = await quarantineFile(file, { config, dir: outDir, quarantinedAt: '2026-12-03' });
+    assert.equal(again.created, false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
