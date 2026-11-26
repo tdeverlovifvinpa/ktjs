@@ -114,3 +114,29 @@ test('loadBuffer decodes BOM and UTF-16 payloads and computes sha256', () => {
     assert.ok(loaded.text.includes('阅读笔记'));
   }
 });
+
+test('loadFile checks missing files, directories, and oversized files', async () => {
+  const dir = await tmp();
+  try {
+    const missing = path.join(dir, REAL_FILENAMES[0]);
+    expectCode(() => loadFile(missing), 'FILE_NOT_FOUND');
+    expectCode(() => loadFile(dir), 'INVALID_EXTENSION');
+
+    const subdir = path.join(dir, 'folder.md');
+    await import('node:fs/promises').then((fs) => fs.mkdir(subdir));
+    expectCode(() => loadFile(subdir), 'NOT_A_FILE');
+
+    const smallName = '2026 测试.md';
+    const tinyRules = { parsing: { maxFileBytes: 4 }, limits: { titleMaxLength: 200 } };
+    const file = await writeFixture(dir, smallName, Buffer.from('12345'));
+    expectCode(() => loadFile(file, { rules: tinyRules }), 'FILE_TOO_LARGE');
+
+    const good = await writeFixture(dir, smallName, Buffer.from('# 标题\n正文'));
+    const loaded = await loadFile(good);
+    assert.equal(loaded.name, smallName);
+    assert.equal(loaded.path, good);
+    assert.equal((await stat(good)).size, loaded.bytes);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
