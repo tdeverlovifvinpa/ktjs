@@ -148,3 +148,89 @@ test('quarantineFile writes evidence without mutating the original article', asy
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('inspectQuarantineRecords surfaces stale hashes and malformed JSON records', async () => {
+  const dir = await tmp();
+  try {
+    const config = await loadRiskKeywords();
+    const rules = await loadContentRules();
+    const name = CORPUS_CASES[0].fileName;
+    const file = await writeFixture(dir, name, BODIES.promo);
+    const outDir = path.join(dir, 'quarantined');
+    const saved = await quarantineFile(file, { config, dir: outDir, quarantinedAt: '2026-12-03' });
+    const shaByPath = new Map([[`data/legacy/articles/${name}`, SHA_B]]);
+    const audit = await inspectQuarantineRecords(outDir, { shaByPath });
+    assert.equal(audit.records.length, 1);
+    assert.equal(audit.diagnostics.length, 1);
+    assert.equal(audit.diagnostics[0].code, 'QUARANTINE_RECORD_STALE');
+
+    await writeFile(path.join(outDir, 'broken.json'), '{not-json', 'utf8');
+    const audit2 = await inspectQuarantineRecords(outDir, { rules });
+    assert.equal(audit2.records.length, 1);
+    assert.ok(audit2.diagnostics.some((d) => d.code === 'QUARANTINE_RECORD_INVALID'));
+    assert.equal((await inspectQuarantineRecords(path.join(dir, 'nonexistent'))).records.length, 0);
+    assert.ok(saved.filePath);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('validateArticle and validateContent aggregate diagnostics and strict/lenient gating', async () => {
+  const dir = await tmp();
+  try {
+    const config = await loadRiskKeywords();
+    const rules = await loadContentRules();
+    const promo = await writeFixture(dir, CORPUS_CASES[0].fileName, BODIES.promo);
+    const warning = await writeFixture(dir, CORPUS_CASES[1].fileName, BODIES.warning);
+    const clean = await writeFixture(dir, '2026 日常观察：阅读笔记--测试财经.md', BODIES.informational);
+    const empty = await writeFixture(dir, '2026 空文件：零字节--测试财经.md', Buffer.alloc(0));
+
+    const scanDir = path.join(dir, 'scan');
+    await writeFixture(scanDir, '2026 日常观察：阅读笔记--测试财经.md', BODIES.informational);
+    const cleanRun = await validateContent({ dir: scanDir, includeQuarantine: false, rules, riskKeywords: config });
+    assert.equal(cleanRun.passed, true);
+    assert.equal(cleanRun.summary.valid, 1);
+    assert.equal(cleanRun.summary.blocking, 0);
+
+    const result = await validateArticle(promo, { rules, riskKeywords: config });
+    assert.equal(result.status, 'quarantined');
+    assert.equal(result.blocking, true);
+    assert.ok(result.diagnostics.some((d) => d.code === 'HIGH_RISK_UNRESOLVED'));
+
+    const review = await validateArticle(warning, { rules, riskKeywords: config, strict: false });
+    assert.equal(review.status, 'manual-review');
+    assert.equal(review.blocking, false);
+    assert.ok(review.diagnostics.some((d) => d.code === 'MANUAL_REVIEW_REQUIRED' && d.strictOnly === true));
+    assert.equal(validateArticle(warning, { rules, riskKeywords: config, strict: true }).blocking, true);
+
+    const failed = await validateArticle(empty, { rules, riskKeywords: config });
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.diagnostics[0].code, 'EMPTY_FILE');
+    assert.equal(failed.blocking, true);
+
+    const lenient = await validateContent({
+      dir,
+      files: [path.basename(warning), path.basename(clean)],
+      includeQuarantine: false,
+      rules,
+      riskKeywords: config,
+    });
+    assert.equal(lenient.passed, true);
+    assert.equal(lenient.summary.manualReview, 1);
+    assert.equal(lenient.summary.valid, 1);
+
+    const strict = await validateContent({
+      dir,
+      files: [path.basename(warning), path.basename(clean)],
+      includeQuarantine: false,
+      mode: 'strict',
+      rules,
+      riskKeywords: config,
+    });
+    assert.equal(strict.passed, false);
+    assert.ok(strict.summary.blocking > 0);
+    assert.equal(strict.mode, 'strict');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
