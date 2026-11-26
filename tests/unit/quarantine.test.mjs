@@ -56,3 +56,44 @@ test('assertOriginalPath, quarantineRecordId and assertValidQuarantineRecord gua
   expectCode(() => assertValidQuarantineRecord({ ...record, evidence: 'bad' }), 'INVALID_QUARANTINE_ENTRY');
   expectCode(() => assertValidQuarantineRecord(null), 'INVALID_QUARANTINE_ENTRY');
 });
+
+test('quarantineArticle separates quarantine from manual-review and allow decisions', async () => {
+  const config = await loadRiskKeywords();
+  const originalPath = `data/legacy/articles/${CORPUS_CASES[0].fileName}`;
+  const blocked = quarantineArticle({
+    originalPath,
+    originalSha256: SHA_A,
+    title: CORPUS_CASES[0].fileName,
+    body: BODIES.promo,
+    config,
+    dir: '/tmp/unused',
+    quarantinedAt: '2026-12-03',
+  });
+  assert.equal(blocked.persisted, true);
+  assert.equal(blocked.verdict.decision, 'quarantine');
+  assert.equal(blocked.record.decision, 'quarantine');
+  assert.equal(blocked.record.id, quarantineRecordId(originalPath, 'block'));
+  assert.match(blocked.filePath, /quarantine-.*-block\.json$/);
+
+  const review = quarantineArticle({
+    originalPath: `data/legacy/articles/${CORPUS_CASES[1].fileName}`,
+    originalSha256: SHA_B,
+    title: CORPUS_CASES[1].fileName,
+    body: BODIES.warning,
+    config,
+  });
+  assert.equal(review.verdict.decision, 'manual-review');
+  assert.equal(review.record.id, quarantineRecordId(`data/legacy/articles/${CORPUS_CASES[1].fileName}`, 'review'));
+  assert.equal(review.record.subjectToManualReview, true);
+
+  const allowed = quarantineArticle({
+    originalPath,
+    originalSha256: SHA_A,
+    title: '阅读笔记',
+    body: BODIES.informational,
+    config,
+  });
+  assert.equal(allowed.persisted, false);
+  assert.equal(allowed.record, null);
+  assert.equal(allowed.filePath, null);
+});
