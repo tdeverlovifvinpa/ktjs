@@ -87,3 +87,65 @@ test('loadContentRules, assertValidRules, resolveRules and enumSets enforce conf
     titleMaxLength: 200,
   });
 });
+
+test('findSourceRule and classifyText map rules to categories and unknown sources', async () => {
+  const rules = await loadContentRules();
+  assert.equal(findSourceRule(rules, 'douyin').defaultReviewStatus, 'quarantined');
+  assert.equal(findSourceRule(rules, 'manual').manualReviewRequired, false);
+  assert.equal(findSourceRule(rules, 'unknown').manualReviewRequired, true);
+  assert.equal(findSourceRule(rules, 'nonexistent'), null);
+
+  const promo = classifyText(rules, '导师带赚，两期必中，点击注册领取首存');
+  assert.equal(promo.ruleId, 'illegal-lottery-promotion');
+  assert.equal(promo.category, 'gambling-promo');
+  assert.equal(promo.reviewStatus, 'quarantined');
+  const warning = classifyText(rules, '网络彩票大小单双骗局风险提示');
+  assert.equal(warning.ruleId, 'fraud-warning-manual-review');
+  assert.equal(warning.reviewStatus, 'in-review');
+  assert.equal(classifyText(rules, '普通阅读笔记整理方法'), null);
+});
+
+test('parseCalendarDate, isIsoDateLike and pattern constants enforce date and ID formats', () => {
+  assert.ok(parseCalendarDate('2026-10-24') instanceof Date);
+  assert.ok(parseCalendarDate('2024-02-29') instanceof Date);
+  for (const bad of ['2026-02-29', '2026-02-30', '2026-13-01', '2026-00-10', '2026-1-01', '2026/10/24', 123]) {
+    assert.equal(parseCalendarDate(bad), null, String(bad));
+  }
+  assert.equal(isIsoDateLike('2026-10-24'), true);
+  assert.equal(isIsoDateLike('2026-12-26T07:40:23.145Z'), true);
+  assert.equal(isIsoDateLike('2026-02-30'), false);
+  assert.equal(ID_PATTERN.test('legacy-article-0001'), true);
+  assert.equal(ID_PATTERN.test('!bad'), false);
+  assert.equal(SHA256_PATTERN.test(SHA_A), true);
+  assert.equal(SHA256_PATTERN.test('ABCDEF'), false);
+});
+
+test('validateMetadata enforces enums, lengths, dates, paths, hashes and duplicate tags', async () => {
+  const rules = await loadContentRules();
+  assert.deepEqual(validateMetadata(sampleRecord(), { rules }), { valid: true, issues: [] });
+
+  const result = validateMetadata(sampleRecord({
+    schemaVersion: 2,
+    id: '!bad',
+    source: 'weibo',
+    category: 'gambling',
+    reviewStatus: 'done',
+    riskTags: ['illegal-lottery', 'made-up-tag', 'illegal-lottery'],
+    originalPath: '../outside.md',
+    originalSha256: 'ABCDEF',
+    capturedAt: '2026-02-30',
+    reviewedAt: '2026-01-01',
+    notes: 'x'.repeat(2001),
+    extra: true,
+  }), { rules });
+  assert.equal(result.valid, false);
+  const codes = result.issues.map((i) => i.code);
+  for (const expected of [
+    'INVALID_SCHEMA_VERSION', 'INVALID_ID', 'INVALID_ENUM', 'DUPLICATE_RISK_TAG',
+    'INVALID_ORIGINAL_PATH', 'INVALID_SHA256', 'INVALID_DATE', 'INVALID_NOTES', 'UNKNOWN_FIELD',
+  ]) {
+    assert.ok(codes.includes(expected), `missing ${expected}`);
+  }
+  assert.equal(validateMetadata(sampleRecord(), { rules: { ...rules, enums: { ...rules.enums, sources: ['douyin'] } } }).issues[0].code, 'INVALID_ENUM');
+  assert.deepEqual(validateMetadata(sampleRecord({ riskTags: Array.from({ length: 11 }, (_, i) => `tag-${i}`) }), { rules }).issues.map((i) => i.code), ['INVALID_RISK_TAGS']);
+});
