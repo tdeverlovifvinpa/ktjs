@@ -149,3 +149,90 @@ test('validateMetadata enforces enums, lengths, dates, paths, hashes and duplica
   assert.equal(validateMetadata(sampleRecord(), { rules: { ...rules, enums: { ...rules.enums, sources: ['douyin'] } } }).issues[0].code, 'INVALID_ENUM');
   assert.deepEqual(validateMetadata(sampleRecord({ riskTags: Array.from({ length: 11 }, (_, i) => `tag-${i}`) }), { rules }).issues.map((i) => i.code), ['INVALID_RISK_TAGS']);
 });
+
+test('validateMetadataCollection, validateSidecarFile and buildSidecarFromInventory', async () => {
+  const dir = await tmp();
+  try {
+    const rules = await loadContentRules();
+    const a = sampleRecord();
+    const b = sampleRecord({ id: 'legacy-article-0002', originalSha256: SHA_B });
+    const result = validateMetadataCollection([a, b, { ...a }, { ...b, id: 'legacy-article-0003' }], { rules });
+    assert.equal(result.valid, false);
+    assert.equal(result.issues.filter((i) => i.code === 'DUPLICATE_ID').length, 1);
+    assert.equal(result.issues.filter((i) => i.code === 'DUPLICATE_PATH').length, 3);
+    assert.equal(validateMetadataCollection('not-array').valid, false);
+
+    const sidecar = buildSidecarFromInventory({
+      name: '2026 抖音经验辑要.md',
+      title: '2026 抖音经验辑要',
+      sha256: SHA_A,
+    }, { source: 'douyin', category: 'gambling-promo', riskTags: ['spam'], reviewStatus: 'quarantined' }, {
+      rules,
+      capturedAt: '2026-10-24',
+    });
+    assert.equal(sidecar.originalPath, 'data/legacy/articles/2026 抖音经验辑要.md');
+    assert.equal(validateMetadata(sidecar, { rules }).valid, true);
+    assert.throws(() => buildSidecarFromInventory({ name: 'notes.txt' }), TypeError);
+
+    const badJson = path.join(dir, 'bad.json');
+    await writeFile(badJson, '{oops', 'utf8');
+    assert.equal((await validateSidecarFile(badJson)).issues[0].code, 'INVALID_JSON');
+    const valid = path.join(dir, 'good.json');
+    await writeFile(valid, JSON.stringify(sampleRecord()), 'utf8');
+    assert.equal((await validateSidecarFile(valid)).valid, true);
+    assert.equal((await validateSidecarFile(path.join(dir, 'missing.json'))).issues[0].code, 'IO_ERROR');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('structured diagnostics and formatters carry stable codes and locations', () => {
+  assert.ok(ERROR_CODES.HIGH_RISK_UNRESOLVED);
+  assert.ok(ERROR_CODES.INVALID_OPTION);
+  assert.deepEqual(formatLocation({ line: 3, column: 12, offset: 42 }), 'line 3, column 12, byte 42');
+  assert.equal(formatLocation({}), null);
+
+  const d = createDiagnostic({ code: 'HIGH_RISK_UNRESOLVED', message: 'blocked', file: 'a.md', line: 2, hint: '隔离' });
+  assert.equal(d.blocking, true);
+  assert.equal(d.strictOnly, false);
+  assert.match(formatDiagnostic(d), /\[error\] \[validator\/HIGH_RISK_UNRESOLVED\] a\.md \(line 2\) blocked 提示: 隔离/);
+  assert.equal(isBlockingIssue(d), true);
+
+  const strictOnly = createDiagnostic({ code: 'MANUAL_REVIEW_REQUIRED', message: 'review', strictOnly: true });
+  assert.equal(isBlockingIssue(strictOnly), false);
+  assert.equal(isBlockingIssue(strictOnly, { strict: true }), true);
+  assert.throws(() => createDiagnostic({ code: 'NO_SUCH_CODE', message: 'x' }), ContentError);
+
+  const err = new ContentError({ code: 'INVALID_UTF8', stage: 'loader', message: 'bad byte', file: 'a.md', offset: 3 });
+  assert.equal(err.location, 'byte 3');
+  assert.equal(diagnosticFromError(err).code, 'INVALID_UTF8');
+  assert.equal(diagnosticFromError(new Error('boom')).code, 'ARTICLE_INVALID');
+  assert.equal(toContentError('boom').code, 'READ_FAILED');
+  assert.match(formatContentError(err), /\[loader\/INVALID_UTF8\] a\.md \(byte 3\) bad byte/);
+  assert.ok(Object.keys(CONTENT_ERROR_CODES).length > 20);
+});
+
+test('processBuffer and processFile compose loader, parser, normalizer, and risk keywords', async () => {
+  const dir = await tmp();
+  try {
+    const { loadRiskKeywords } = await import('../../src/content/risk_classifier/index.mjs');
+    const config = await loadRiskKeywords();
+    const name = CORPUS_CASES[0].fileName;
+    const buf = utf8Bom(BODIES.promo);
+    const article = processBuffer(buf, { name, riskKeywords: config });
+    assert.equal(article.fileName, name);
+    assert.equal(article.encoding, 'utf-8-bom');
+    assert.equal(article.title.includes('彩票'), true);
+    assert.equal(article.risk.decision, 'quarantine');
+    assert.equal('path' in article, false);
+
+    const file = await writeFixture(dir, name, buf);
+    const fromDisk = await processFile(file, { riskKeywords: { config } });
+    assert.equal(fromDisk.path, file);
+    assert.equal(fromDisk.sha256, article.sha256);
+    assert.equal(fromDisk.risk.decision, 'quarantine');
+    assert.equal((await readFile(file, 'utf8')).startsWith('\uFEFF'), true, 'original file untouched');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
