@@ -89,3 +89,28 @@ export function reportFingerprint(report, format = 'json') {
 }
 
 /** Write a stable report atomically; unchanged target files are not rewritten. */
+export async function writeStableReport(report, {
+  format = 'json',
+  dir = DEFAULT_REPORTS_DIR,
+  fileName = null,
+} = {}) {
+  const ext = format === 'json' ? 'json' : 'md';
+  const name = fileName ?? `audit-stable.${ext}`;
+  const target = path.isAbsolute(name) ? name : path.join(dir, name);
+  const content = renderStableReport(report, format);
+  const sha256 = reportFingerprint(report, format);
+  await mkdir(path.dirname(target), { recursive: true });
+  const existing = await readFile(target, 'utf8').catch((err) => (err.code === 'ENOENT' ? null : Promise.reject(err)));
+  if (existing === content) {
+    return { filePath: target, changed: false, sha256, content };
+  }
+  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await writeFile(tmp, content, 'utf8');
+    await rename(tmp, target);
+  } catch (err) {
+    await unlink(tmp).catch(() => {});
+    throw err;
+  }
+  return { filePath: target, changed: true, sha256, content };
+}
