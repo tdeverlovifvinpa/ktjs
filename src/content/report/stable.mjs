@@ -43,3 +43,24 @@ function stableOrderKey(item) {
   }
   return JSON.stringify(item);
 }
+
+/**
+ * Normalize a validation report into a release-stable payload.
+ * Volatile timestamps (`checkedAt`, `generatedAt`) are removed so that the same
+ * article corpus always produces the same bytes.
+ */
+export function stabilizeReport(report) {
+  const { checkedAt, generatedAt, ...rest } = report;
+  const base = canonicalize({
+    ...rest,
+    schemaVersion: REPORT_SCHEMA_VERSION,
+    command: rest.command ?? 'check',
+  });
+  return {
+    ...base,
+    stable: true,
+    errorCodeDescriptions: ERROR_CODE_DESCRIPTIONS,
+  };
+}
+
+/** Render a report deterministically in JSON or Markdown. */
