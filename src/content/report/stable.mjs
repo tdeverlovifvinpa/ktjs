@@ -16,3 +16,30 @@ export const DEFAULT_REPORTS_DIR = path.join(ROOT, 'data', 'reports');
 export const DEFAULT_STABLE_REPORT_NAME = 'audit-stable.json';
 
 /** Recursively sort object keys and arrays of objects with stable identifiers. */
+export function canonicalize(value) {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.map(canonicalize).sort((a, b) => {
+      const sa = stableOrderKey(a);
+      const sb = stableOrderKey(b);
+      return sa === sb ? 0 : (sa < sb ? -1 : 1);
+    });
+  }
+  const out = {};
+  for (const key of Object.keys(value).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const v = value[key];
+    if (v === undefined) continue;
+    out[key] = canonicalize(v);
+  }
+  return out;
+}
+
+/** Build a stable string ordering key for diagnostics, results, and records. */
+function stableOrderKey(item) {
+  if (item === null || typeof item !== 'object') return String(item ?? '');
+  const fields = ['file', 'name', 'id', 'code', 'originalPath', 'stage', 'severity', 'message'];
+  for (const field of fields) {
+    if (typeof item[field] === 'string') return item[field];
+  }
+  return JSON.stringify(item);
+}
