@@ -64,3 +64,28 @@ export function stabilizeReport(report) {
 }
 
 /** Render a report deterministically in JSON or Markdown. */
+export function renderStableReport(report, format = 'json') {
+  const stable = stabilizeReport(report);
+  if (format === 'json') return `${JSON.stringify(stable, null, 2)}\n`;
+  if (format === 'markdown' || format === 'md') {
+    const lines = [
+      '# 稳定审计报告',
+      '',
+      `- 校验模式: ${stable.mode}`,
+      `- 结论: ${stable.passed ? '通过' : '未通过'}`,
+      `- 条目数: ${stable.summary?.total ?? 0}`,
+      `- 阻断项: ${stable.summary?.blocking ?? 0}`,
+      '',
+      renderMarkdownReport(stable).replace(/^- 生成时间: .*\n/m, '- 生成时间: 已省略（稳定输出）\n'),
+    ];
+    return `${lines.join('\n')}\n`;
+  }
+  throw new Error(`不支持的稳定报告格式: ${format}`);
+}
+
+/** Compute the SHA-256 fingerprint of a stable report rendering. */
+export function reportFingerprint(report, format = 'json') {
+  return createHash('sha256').update(renderStableReport(report, format), 'utf8').digest('hex');
+}
+
+/** Write a stable report atomically; unchanged target files are not rewritten. */
