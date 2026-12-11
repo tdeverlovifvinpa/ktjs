@@ -134,3 +134,88 @@ async function verifyFile(absPath, sha, size) {
  * Execute an idempotent migration with rollback protection.
  * Returns `{ migrated, skipped, errors, rolledBack, status, dryRun }`.
  */
+export async function runMigration(options = {}) {
+  const root = options.root ?? ROOT;
+  const legacyDir = options.legacyDir ?? LEGACY_DIR;
+  const inventoryPath = options.inventoryPath ?? INVENTORY_PATH;
+  const stateFile = options.stateFile ?? DEFAULT_STATE_FILE;
+  const dryRun = Boolean(options.dryRun);
+  const inventory = options.inventory
+    ? (assertValidInventory(options.inventory), options.inventory)
+    : await loadInventory(inventoryPath);
+  const state = options.state ?? await loadState(stateFile);
+  const entryByName = new Map(inventory.files.map((f) => [f.name, f]));
+  const targets = options.files ?? [...entryByName.keys()].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+
+  const result = { migrated: [], skipped: [], errors: [], rolledBack: [], status: [], dryRun };
+  const nextFiles = { ...state.files };
+
+  for (const name of targets) {
+    const entry = entryByName.get(name);
+    if (!entry) {
+      result.errors.push({ name, message: 'not present in inventory' });
+      continue;
+    }
+    const source = path.join(root, name);
+    const destination = path.join(legacyDir, name);
+    const sourceErr = await verifyFile(source, entry.sha256, entry.size);
+    const destinationErr = await verifyFile(destination, entry.sha256, entry.size);
+    const prior = nextFiles[name];
+
+    if (!sourceErr && destinationErr === '文件不存在') {
+      const info = await stat(source);
+      const conflict = prior && prior.sha256 !== entry.sha256;
+      if (conflict) {
+        result.errors.push({ name, message: 'migration state conflicts with inventory hash' });
+        continue;
+      }
+      result.migrated.push({ name, sha256: entry.sha256, destination });
+      nextFiles[name] = {
+        originalPath: entry.path,
+        sha256: entry.sha256,
+        size: entry.size,
+        destination: `data/legacy/articles/${name}`,
+        migratedAt: prior?.migratedAt ?? null,
+      };
+      result.status.push({ name, state: 'pending' });
+    } else if (destinationErr === null && sourceErr === '文件不存在') {
+      result.skipped.push({ name, reason: 'already migrated with matching hash' });
+      nextFiles[name] = prior ?? {
+        originalPath: entry.path,
+        sha256: entry.sha256,
+        size: entry.size,
+        destination: `data/legacy/articles/${name}`,
+        migratedAt: null,
+      };
+      result.status.push({ name, state: 'migrated' });
+    } else if (destinationErr === null && sourceErr === null) {
+      result.skipped.push({ name, reason: 'identical copy at source and destination; manual resolution required' });
+      result.errors.push({ name, message: 'duplicate source and destination with matching hash' });
+      result.status.push({ name, state: 'ambiguous' });
+    } else {
+      result.errors.push({
+        name,
+        message: `rollback protection: source (${sourceErr ?? 'ok'}), destination (${destinationErr ?? 'ok'})`,
+      });
+      result.status.push({ name, state: 'blocked' });
+    }
+  }
+
+  result.status.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  if (!dryRun && result.errors.length === 0) {
+    const now = new Date().toISOString();
+    for (const item of result.migrated) {
+      nextFiles[item.name].migratedAt = now;
+    }
+    const savedState = await saveState({ ...state, command: 'migrate', updatedAt: now, files: nextFiles }, stateFile);
+    result.stateSaved = savedState.changed;
+    if (result.migrated.length > 0) {
+      result.migration = await migrateLegacy({ root, legacyDir, inventoryPath, inventory, files: result.migrated.map((m) => m.name) });
+      result.errors.push(...result.migration.errors);
+    }
+    if (result.errors.length === 0 && targets.length === inventory.files.length) {
+      result.finalized = await finalizeInventory({ root, legacyDir, inventoryPath });
+    }
+  }
+  return result;
+}
