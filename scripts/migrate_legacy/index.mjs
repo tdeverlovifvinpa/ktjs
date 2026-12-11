@@ -279,3 +279,89 @@ export async function rollbackMigration(options = {}) {
 }
 
 /** Inspect migration state, inventory, and root cleanliness without mutating anything. */
+export async function status(options = {}) {
+  const root = options.root ?? ROOT;
+  const legacyDir = options.legacyDir ?? LEGACY_DIR;
+  const inventoryPath = options.inventoryPath ?? INVENTORY_PATH;
+  const stateFile = options.stateFile ?? DEFAULT_STATE_FILE;
+  const state = options.state ?? await loadState(stateFile);
+  const inventory = await loadInventory(inventoryPath);
+  const rootMarkdown = await listRootMarkdown(root);
+  const entries = Object.entries(state.files).sort((a, b) => a[0].localeCompare(b[0], 'zh-CN'));
+  const inventoryByName = new Map(inventory.files.map((f) => [f.name, f]));
+  const files = [];
+  for (const [name, rec] of entries) {
+    const inv = inventoryByName.get(name);
+    const expected = inv?.sha256 ?? rec.sha256;
+    const destination = path.join(legacyDir, name);
+    const source = path.join(root, name);
+    const dstErr = await verifyFile(destination, expected, inv?.size);
+    files.push({
+      name,
+      state: dstErr === null ? 'migrated' : `blocked: ${dstErr}`,
+      destination: `data/legacy/articles/${name}`,
+      sha256: expected,
+      inventorySchemaVersion: inventory.schemaVersion,
+    });
+    void source;
+  }
+  return {
+    schemaVersion: STATE_VERSION,
+    stateFile,
+    inventorySchemaVersion: inventory.schemaVersion,
+    tracked: files.length,
+    rootMarkdown,
+    cleanRoot: rootMarkdown.length === 0,
+    files,
+  };
+}
+
+/** Build a verified post-migration inventory for the legacy article directory. */
+export async function buildVerifiedInventory(options = {}) {
+  const legacyDir = options.legacyDir ?? LEGACY_DIR;
+  const names = (await listRootMarkdown(legacyDir)).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const files = [];
+  for (const name of names) {
+    files.push(await inspectFile(path.join(legacyDir, name), `data/legacy/articles/${name}`));
+  }
+  return {
+    schemaVersion: 2,
+    generatedAt: new Date().toISOString(),
+    sourceDirectory: '.',
+    targetDirectory: 'data/legacy/articles',
+    count: files.length,
+    totalBytes: files.reduce((sum, f) => sum + f.size, 0),
+    files,
+  };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const options = parseArgs(args);
+  if (options.help) {
+    process.stdout.write(USAGE);
+    process.exit(0);
+  }
+  if (options.command === 'status') {
+    const s = await status(options);
+    process.stdout.write(`${JSON.stringify(s, null, 2)}\n`);
+    process.exitCode = s.cleanRoot ? 0 : 1;
+  } else if (options.command === 'rollback') {
+    const result = await rollbackMigration(options);
+    process.stdout.write(`[migrate] rollback ${result.rolledBack.length} restored, ${result.skipped.length} skipped, ${result.errors.length} errors${options.dryRun ? ' (dry-run)' : ''}\n`);
+    for (const err of result.errors) process.stderr.write(`  ! ${err.name}: ${err.message}\n`);
+    process.exitCode = result.errors.length > 0 ? 1 : 0;
+  } else if (options.command === 'finalize') {
+    const doc = await buildVerifiedInventory(options);
+    if (!options.dryRun) {
+      await mkdir(path.dirname(options.inventoryPath), { recursive: true });
+      await writeFile(options.inventoryPath, `${JSON.stringify(doc, null, 2)}\n`, 'utf8');
+    }
+    process.stdout.write(`[migrate] verified inventory: ${doc.count} files, ${doc.totalBytes} bytes${options.dryRun ? ' (dry-run)' : ''}\n`);
+  } else {
+    const result = await runMigration(options);
+    process.stdout.write(`[migrate] ${result.migrated.length} migrated, ${result.skipped.length} skipped, ${result.errors.length} errors${options.dryRun ? ' (dry-run)' : ''}\n`);
+    for (const err of result.errors) process.stderr.write(`  ! ${err.name}: ${err.message}\n`);
+    process.exitCode = result.errors.length > 0 ? 1 : 0;
+  }
+}
