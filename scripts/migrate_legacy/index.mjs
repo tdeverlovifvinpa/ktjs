@@ -219,3 +219,63 @@ export async function runMigration(options = {}) {
   }
   return result;
 }
+
+/**
+ * Roll back migrated files only when destination hashes still match the ledger.
+ * Files modified after migration are never overwritten or deleted.
+ */
+export async function rollbackMigration(options = {}) {
+  const root = options.root ?? ROOT;
+  const legacyDir = options.legacyDir ?? LEGACY_DIR;
+  const stateFile = options.stateFile ?? DEFAULT_STATE_FILE;
+  const dryRun = Boolean(options.dryRun);
+  const state = options.state ?? await loadState(stateFile);
+  const names = options.files ?? Object.keys(state.files).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const result = { rolledBack: [], skipped: [], errors: [], dryRun };
+  const nextFiles = { ...state.files };
+
+  for (const name of names) {
+    const entry = nextFiles[name];
+    if (!entry) {
+      result.errors.push({ name, message: 'not present in migration state' });
+      continue;
+    }
+    const source = path.join(root, name);
+    const destination = path.join(legacyDir, name);
+    const srcErr = await verifyFile(source, entry.sha256, entry.size);
+    const dstErr = await verifyFile(destination, entry.sha256, entry.size);
+    if (dstErr !== null) {
+      result.errors.push({ name, message: `rollback blocked: destination ${dstErr}` });
+      continue;
+    }
+    if (srcErr === null) {
+      result.skipped.push({ name, reason: 'source already restored' });
+      delete nextFiles[name];
+      continue;
+    }
+    if (srcErr !== '文件不存在') {
+      result.errors.push({ name, message: `rollback blocked: source ${srcErr}` });
+      continue;
+    }
+    if (dryRun) {
+      result.rolledBack.push({ name, destination });
+      continue;
+    }
+    await rename(destination, source);
+    const restored = await verifyFile(source, entry.sha256, entry.size);
+    if (restored) {
+      result.errors.push({ name, message: `post-rollback verification failed: ${restored}` });
+      continue;
+    }
+    delete nextFiles[name];
+    result.rolledBack.push({ name, destination });
+  }
+
+  if (!dryRun && result.errors.length === 0) {
+    const savedState = await saveState({ ...state, command: 'rollback', updatedAt: new Date().toISOString(), files: nextFiles }, stateFile);
+    result.stateSaved = savedState.changed;
+  }
+  return result;
+}
+
+/** Inspect migration state, inventory, and root cleanliness without mutating anything. */
