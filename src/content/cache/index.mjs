@@ -42,3 +42,17 @@ export function cacheKeyFor({
   const payload = stableStringify({ file, sha256, mode, rulesVersion, riskKeywordsVersion });
   return createHash('sha256').update(payload).digest('hex');
 }
+
+/** Return a canonical, sorted cache document. */
+export function createCacheDocument(entries = {}) {
+  const sorted = {};
+  for (const key of Object.keys(entries).sort((a, b) => a.localeCompare(b, 'en'))) {
+    sorted[key] = entries[key];
+  }
+  return {
+    schemaVersion: CACHE_VERSION,
+    entries: sorted,
+  };
+}
+
+/** Cache of per-file validation summaries with atomic, change-aware persistence. */
