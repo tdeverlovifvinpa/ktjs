@@ -56,3 +56,108 @@ export function createCacheDocument(entries = {}) {
 }
 
 /** Cache of per-file validation summaries with atomic, change-aware persistence. */
+export class ScanCache {
+  constructor({ file = DEFAULT_CACHE_FILE, maxEntries = DEFAULT_MAX_ENTRIES } = {}) {
+    this.file = file;
+    this.maxEntries = maxEntries;
+    this.entries = Object.create(null);
+    this.loaded = false;
+    this.dirty = false;
+  }
+
+  /** Load persisted entries; corrupt or incompatible caches are discarded safely. */
+  async load() {
+    try {
+      const raw = await readFile(this.file, 'utf8');
+      const doc = JSON.parse(raw);
+      if (doc && doc.schemaVersion === CACHE_VERSION && doc.entries && typeof doc.entries === 'object'
+        && !Array.isArray(doc.entries)) {
+        for (const [key, entry] of Object.entries(doc.entries)) {
+          if (entry && typeof entry === 'object' && typeof entry.sha256 === 'string'
+            && typeof entry.file === 'string') {
+            this.entries[key] = entry;
+          }
+        }
+      }
+    } catch (err) {
+      if (err.code !== 'ENOENT') this.entries = Object.create(null);
+    }
+    this.loaded = true;
+    this.dirty = false;
+    return this;
+  }
+
+  /** Retrieve a cached entry by key. */
+  get(key) {
+    return Object.prototype.hasOwnProperty.call(this.entries, key) ? this.entries[key] : null;
+  }
+
+  /** Store an entry; returns the stored key. */
+  set(key, value) {
+    if (typeof key !== 'string' || !key) throw new TypeError('cache key must be a non-empty string');
+    if (!value || typeof value !== 'object') throw new TypeError('cache entry must be an object');
+    this.entries[key] = { ...value };
+    this.dirty = true;
+    return key;
+  }
+
+  /** Remove stale entries beyond maxEntries, ordered by cachedAt then key. */
+  prune(maxEntries = this.maxEntries) {
+    const keys = Object.keys(this.entries);
+    if (keys.length <= maxEntries) return 0;
+    const ranked = keys.sort((a, b) => {
+      const ta = String(this.entries[a].cachedAt ?? '');
+      const tb = String(this.entries[b].cachedAt ?? '');
+      return ta === tb ? a.localeCompare(b, 'en') : ta.localeCompare(tb, 'en');
+    });
+    const removeCount = keys.length - maxEntries;
+    for (const key of ranked.slice(0, removeCount)) delete this.entries[key];
+    this.dirty = true;
+    return removeCount;
+  }
+
+  /** Clear all entries in memory. */
+  clear() {
+    this.entries = Object.create(null);
+    this.dirty = true;
+  }
+
+  /** Write the cache atomically only when the serialized content changed. */
+  async save() {
+    this.prune();
+    const content = `${JSON.stringify(createCacheDocument(this.entries), null, 2)}\n`;
+    await mkdir(path.dirname(this.file), { recursive: true });
+    let existing = null;
+    try {
+      existing = await readFile(this.file, 'utf8');
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+    if (existing === content) {
+      this.dirty = false;
+      return { file: this.file, changed: false, count: Object.keys(this.entries).length };
+    }
+    const tmp = `${this.file}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      await writeFile(tmp, content, 'utf8');
+      await rename(tmp, this.file);
+    } catch (err) {
+      await unlink(tmp).catch(() => {});
+      throw err;
+    }
+    this.dirty = false;
+    return { file: this.file, changed: true, count: Object.keys(this.entries).length };
+  }
+
+  /** Return deterministic cache statistics. */
+  stats() {
+    const keys = Object.keys(this.entries);
+    return {
+      schemaVersion: CACHE_VERSION,
+      file: this.file,
+      count: keys.length,
+      keys,
+      dirty: this.dirty,
+    };
+  }
+}
