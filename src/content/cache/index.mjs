@@ -181,3 +181,14 @@ export function buildCacheEntries(report, { mode = report.mode ?? 'lenient' } = 
   }
   return entries;
 }
+
+/** Cache validation results for a report without modifying the report itself. */
+export async function updateScanCache(report, options = {}) {
+  const cache = options.cache instanceof ScanCache ? options.cache : new ScanCache(options);
+  if (!cache.loaded) await cache.load();
+  for (const [key, entry] of Object.entries(buildCacheEntries(report, options))) {
+    cache.set(key, entry);
+  }
+  const saved = await cache.save();
+  return { cache, ...saved };
+}
