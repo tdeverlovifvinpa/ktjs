@@ -161,3 +161,23 @@ export class ScanCache {
     };
   }
 }
+
+/** Derive compact cache entries from a validation report's results. */
+export function buildCacheEntries(report, { mode = report.mode ?? 'lenient' } = {}) {
+  const entries = {};
+  for (const result of [...(report.results ?? [])].sort((a, b) => a.file.localeCompare(b.file, 'zh-CN'))) {
+    const sha256 = result.article?.sha256;
+    if (!sha256) continue;
+    const key = cacheKeyFor({ file: result.file, sha256, mode });
+    entries[key] = {
+      file: result.file,
+      sha256,
+      status: result.status,
+      decision: result.verdict?.decision ?? null,
+      matchedRules: [...(result.verdict?.matchedRules ?? [])].sort((a, b) => a.localeCompare(b, 'en')),
+      diagnosticCodes: [...new Set((result.diagnostics ?? []).map((d) => d.code))].sort((a, b) => a.localeCompare(b, 'en')),
+      cachedAt: report.checkedAt ?? new Date(0).toISOString(),
+    };
+  }
+  return entries;
+}
